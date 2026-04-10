@@ -931,6 +931,111 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _showArrangeConfigDialog() async {
+    var groupingMode = _groupingMode;
+    var pairingStrategy = _pairingStrategy;
+    final rankGapController = TextEditingController(
+      text: _rankGapThreshold.toString(),
+    );
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setInnerState) => AlertDialog(
+            title: const Text('排座方案'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<GroupingModeType>(
+                    initialValue: groupingMode,
+                    decoration: const InputDecoration(
+                      labelText: '分组模式',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: GroupingModeType.values
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(_groupingModeLabel(value)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setInnerState(() => groupingMode = value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<PairingStrategyType>(
+                    initialValue: pairingStrategy,
+                    decoration: const InputDecoration(
+                      labelText: '搭配策略',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: PairingStrategyType.values
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(_pairingStrategyLabel(value)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setInnerState(() => pairingStrategy = value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: rankGapController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '同桌名次差阈值',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (groupingMode == GroupingModeType.userDefinedGroup) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      '自定义分组的座位编辑界面还未接入，当前保存后自动排座会提示先切换为不分组。',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('保存'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed != true) return;
+      final parsed = int.tryParse(rankGapController.text.trim());
+      if (parsed == null || parsed <= 0) {
+        _showSnackBar('请输入有效的名次差阈值。');
+        return;
+      }
+      setState(() {
+        _groupingMode = groupingMode;
+        _pairingStrategy = pairingStrategy;
+        _rankGapThreshold = parsed;
+        _rankGapController.text = parsed.toString();
+      });
+    } finally {
+      rankGapController.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ruleCheck = _currentRuleCheck();
@@ -1002,6 +1107,16 @@ class _HomePageState extends State<HomePage> {
                       label: const Text('添加约束'),
                     ),
                     OutlinedButton.icon(
+                      onPressed: _loading ? null : _showArrangeConfigDialog,
+                      icon: const Icon(Icons.tune),
+                      label: const Text('排座方案'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _loading ? null : _showStudentListDialog,
+                      icon: const Icon(Icons.list_alt_outlined),
+                      label: const Text('学生列表'),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: _assignments.isEmpty
                           ? null
                           : () {
@@ -1034,89 +1149,6 @@ class _HomePageState extends State<HomePage> {
                 Text(
                     '学生人数：${_students.length}    可用座位：${_availableSeatCount(_layout)}    固定座位：${_fixedSeatStudentMap.length}    特殊约束：${_pairConstraints.length}'),
                 const SizedBox(height: 12),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        const Text(
-                          '排座方案',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        SizedBox(
-                          width: 190,
-                          child: DropdownButtonFormField<GroupingModeType>(
-                            initialValue: _groupingMode,
-                            decoration: const InputDecoration(
-                              labelText: '分组',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: GroupingModeType.values
-                                .map(
-                                  (value) => DropdownMenuItem(
-                                    value: value,
-                                    child: Text(_groupingModeLabel(value)),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value == null) return;
-                              setState(() => _groupingMode = value);
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 190,
-                          child: DropdownButtonFormField<PairingStrategyType>(
-                            initialValue: _pairingStrategy,
-                            decoration: const InputDecoration(
-                              labelText: '搭配',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: PairingStrategyType.values
-                                .map(
-                                  (value) => DropdownMenuItem(
-                                    value: value,
-                                    child: Text(_pairingStrategyLabel(value)),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value == null) return;
-                              setState(() => _pairingStrategy = value);
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 120,
-                          child: TextField(
-                            controller: _rankGapController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: '名次差',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            onChanged: (value) {
-                              final parsed = int.tryParse(value.trim());
-                              if (parsed == null || parsed <= 0) return;
-                              setState(() => _rankGapThreshold = parsed);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 if (_editingLayout)
                   const Card(
                       child: Padding(
@@ -1140,23 +1172,6 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: _showStudentListDialog,
-                        icon: const Icon(Icons.list_alt_outlined),
-                        label: const Text('查看学生列表'),
-                      ),
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 16),
                 Card(
                   child: Padding(
