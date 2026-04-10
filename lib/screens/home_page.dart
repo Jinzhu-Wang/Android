@@ -105,13 +105,13 @@ class _HomePageState extends State<HomePage> {
       });
       _showSnackBar(
         students.isEmpty
-            ? '\u5bfc\u5165\u5b8c\u6210\uff0c\u4f46\u6ca1\u6709\u8bc6\u522b\u5230\u6709\u6548\u5b66\u751f\u6570\u636e\u3002'
-            : '\u5bfc\u5165\u6210\u529f\uff0c\u5171\u5bfc\u5165 ${students.length} \u540d\u5b66\u751f\u3002',
+            ? '导入完成，但没有识别到有效学生数据。'
+            : '导入成功，共导入 ${students.length} 名学生。',
       );
     } on ExcelImportException catch (e) {
       _showSnackBar(e.message);
     } catch (e) {
-      _showSnackBar('\u5bfc\u5165\u5931\u8d25\uff1a$e');
+      _showSnackBar('导入失败：$e');
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -126,31 +126,31 @@ class _HomePageState extends State<HomePage> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('\u6559\u5ba4\u5e03\u5c40'),
+          title: const Text('教室布局'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: rowController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '\u884c\u6570'),
+                decoration: const InputDecoration(labelText: '行数'),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: colController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '\u5217\u6570'),
+                decoration: const InputDecoration(labelText: '列数'),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('\u53d6\u6d88'),
+              child: const Text('取消'),
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('\u4fdd\u5b58'),
+              child: const Text('保存'),
             ),
           ],
         ),
@@ -160,8 +160,7 @@ class _HomePageState extends State<HomePage> {
       final rows = int.tryParse(rowController.text.trim());
       final cols = int.tryParse(colController.text.trim());
       if (rows == null || cols == null || rows <= 0 || cols <= 0) {
-        _showSnackBar(
-            '\u8bf7\u8f93\u5165\u6709\u6548\u7684\u884c\u6570\u548c\u5217\u6570\u3002');
+        _showSnackBar('请输入有效的行数和列数。');
         return;
       }
 
@@ -190,23 +189,20 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _arrangeSeats() async {
     if (_students.isEmpty) {
-      _showSnackBar('\u8bf7\u5148\u5bfc\u5165\u5b66\u751f\u6570\u636e\u3002');
+      _showSnackBar('请先导入学生数据。');
       return;
     }
     if (!_layoutConfigured) {
-      _showSnackBar(
-          '\u8bf7\u5148\u5b8c\u6210\u6559\u5ba4\u5e03\u5c40\u540e\u518d\u81ea\u52a8\u6392\u5ea7\u3002');
+      _showSnackBar('请先完成教室布局后再自动排座。');
       return;
     }
     if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
-      _showSnackBar(
-          '\u8bf7\u5148\u7ed3\u675f\u5f53\u524d\u7f16\u8f91\u6a21\u5f0f\u540e\u518d\u81ea\u52a8\u6392\u5ea7\u3002');
+      _showSnackBar('请先结束当前编辑模式后再自动排座。');
       return;
     }
     final available = _availableSeatCount(_layout);
     if (_students.length > available) {
-      _showSnackBar(
-          '\u53ef\u7528\u5ea7\u4f4d\u4e0d\u8db3\uff1a\u5f53\u524d\u6709 ${_students.length} \u540d\u5b66\u751f\uff0c\u4ec5\u6709 $available \u4e2a\u53ef\u7528\u5ea7\u4f4d\u3002');
+      _showSnackBar('可用座位不足：当前有 ${_students.length} 名学生，仅有 $available 个可用座位。');
       return;
     }
 
@@ -227,43 +223,38 @@ class _HomePageState extends State<HomePage> {
 
     final unmet = _buildUnmetRuleMessages(_currentRuleCheck());
     if (unmet.isNotEmpty) {
-      await _showAutoDismissNotice(
-          '\u89c4\u5219\u63d0\u9192', unmet.take(2).toList());
+      await _showAutoDismissNotice('规则提醒', unmet.take(2).toList());
     }
   }
 
   Future<bool> _confirmExportIfNeeded(String exportTarget) async {
     final warnings = <String>[];
     if (_assignments.isEmpty) {
-      warnings.add(
-          '\u5f53\u524d\u8fd8\u6ca1\u6709\u6392\u5ea7\u7ed3\u679c\uff0c\u5bfc\u51fa\u5185\u5bb9\u53ef\u80fd\u4e3a\u7a7a\u3002');
+      warnings.add('当前还没有排座结果，导出内容可能为空。');
     }
     final unassigned = _students.length - _assignments.length;
     if (unassigned > 0) {
-      warnings.add(
-          '\u4ecd\u6709 $unassigned \u540d\u5b66\u751f\u5c1a\u672a\u5b89\u6392\u5ea7\u4f4d\u3002');
+      warnings.add('仍有 $unassigned 名学生尚未安排座位。');
     }
     if (_assignments.isNotEmpty) {
       warnings.addAll(_buildUnmetRuleMessages(_currentRuleCheck()));
     }
     if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
-      warnings.add(
-          '\u5f53\u524d\u4ecd\u5904\u4e8e\u7f16\u8f91\u6a21\u5f0f\uff0c\u5bfc\u51fa\u7ed3\u679c\u53ef\u80fd\u4e0d\u662f\u6700\u7ec8\u7248\u672c\u3002');
+      warnings.add('当前仍处于编辑模式，导出结果可能不是最终版本。');
     }
     if (warnings.isEmpty) return true;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('\u5bfc\u51fa\u63d0\u9192'),
+        title: const Text('导出提醒'),
         content: SizedBox(
           width: 360,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                  '\u5bfc\u51fa$exportTarget\u524d\uff0c\u8bf7\u786e\u8ba4\u4ee5\u4e0b\u5185\u5bb9\uff1a'),
+              Text('导出$exportTarget前，请确认以下内容：'),
               const SizedBox(height: 8),
               ...warnings.map((w) => Text('- $w')),
             ],
@@ -272,11 +263,11 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('\u53d6\u6d88'),
+            child: const Text('取消'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('\u7ee7\u7eed\u5bfc\u51fa'),
+            child: const Text('继续导出'),
           ),
         ],
       ),
@@ -292,17 +283,17 @@ class _HomePageState extends State<HomePage> {
           children: [
             ListTile(
               leading: const Icon(Icons.image_outlined),
-              title: const Text('\u5bfc\u51fa\u56fe\u7247'),
+              title: const Text('导出图片'),
               onTap: () async {
                 Navigator.of(context).pop();
-                final confirmed = await _confirmExportIfNeeded('\u56fe\u7247');
+                final confirmed = await _confirmExportIfNeeded('图片');
                 if (!confirmed) return;
                 await _exportAsImage();
               },
             ),
             ListTile(
               leading: const Icon(Icons.table_chart_outlined),
-              title: const Text('\u5bfc\u51fa CSV'),
+              title: const Text('导出 CSV'),
               onTap: () async {
                 Navigator.of(context).pop();
                 final confirmed = await _confirmExportIfNeeded('CSV');
@@ -320,19 +311,19 @@ class _HomePageState extends State<HomePage> {
     try {
       final Uint8List? bytes =
           await _screenshotController.capture(pixelRatio: 2);
-      if (bytes == null) throw Exception('\u622a\u56fe\u5931\u8d25');
+      if (bytes == null) throw Exception('截图失败');
       final name = 'seat_map_${DateTime.now().millisecondsSinceEpoch}';
       final result = await ImageGallerySaverPlus.saveImage(bytes,
           quality: 100, name: name);
       final ok = (result['isSuccess'] == true) || (result['isSuccess'] == 1);
-      if (!ok) throw Exception('\u4fdd\u5b58\u5931\u8d25\uff1a$result');
+      if (!ok) throw Exception('保存失败：$result');
       if (!mounted) return;
       await _showExportSuccessDialog(
-        title: '\u56fe\u7247\u5df2\u5bfc\u51fa',
-        filePath: '\u5df2\u4fdd\u5b58\u5230\u76f8\u518c\uff1a$name',
+        title: '图片已导出',
+        filePath: '已保存到相册：$name',
       );
     } catch (e) {
-      _showSnackBar('\u56fe\u7247\u5bfc\u51fa\u5931\u8d25\uff1a$e');
+      _showSnackBar('图片导出失败：$e');
     }
   }
 
@@ -363,12 +354,11 @@ class _HomePageState extends State<HomePage> {
           fileName: file.uri.pathSegments.last,
         ),
       );
-      if (savePath == null) throw Exception('\u5df2\u53d6\u6d88\u4fdd\u5b58');
+      if (savePath == null) throw Exception('已取消保存');
       if (!mounted) return;
-      await _showExportSuccessDialog(
-          title: 'CSV \u5df2\u5bfc\u51fa', filePath: savePath);
+      await _showExportSuccessDialog(title: 'CSV 已导出', filePath: savePath);
     } catch (e) {
-      _showSnackBar('CSV \u5bfc\u51fa\u5931\u8d25\uff1a$e');
+      _showSnackBar('CSV 导出失败：$e');
     }
   }
 
@@ -393,7 +383,7 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('\u786e\u5b9a'),
+            child: const Text('确定'),
           ),
         ],
       ),
@@ -425,8 +415,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _showFixedSeatDialog(int row, int col) async {
     if (_isSeatDisabled(row, col)) {
-      _showSnackBar(
-          '\u4e0d\u53ef\u7528\u5ea7\u4f4d\u4e0d\u80fd\u8bbe\u7f6e\u56fa\u5b9a\u5ea7\u4f4d\u3002');
+      _showSnackBar('不可用座位不能设置固定座位。');
       return;
     }
     final seatKey = '$row-$col';
@@ -442,8 +431,7 @@ class _HomePageState extends State<HomePage> {
     final result = await showDialog<String?>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(
-            '\u56fa\u5b9a\u5ea7\u4f4d\uff08\u7b2c ${row + 1} \u884c\uff0c\u7b2c ${col + 1} \u5217\uff09'),
+        title: Text('固定座位（第 ${row + 1} 行，第 ${col + 1} 列）'),
         content: SizedBox(
           width: 360,
           height: 360,
@@ -456,7 +444,7 @@ class _HomePageState extends State<HomePage> {
                       : Icons.circle_outlined,
                   color: currentId == null ? Colors.orange : null,
                 ),
-                title: const Text('\u6e05\u9664\u56fa\u5b9a\u5ea7\u4f4d'),
+                title: const Text('清除固定座位'),
                 onTap: () => Navigator.of(context).pop(''),
               ),
               const Divider(height: 1),
@@ -483,7 +471,7 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('\u53d6\u6d88'),
+            child: const Text('取消'),
           ),
         ],
       ),
@@ -505,8 +493,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _showAddConstraintDialog() async {
     if (_students.length < 2) {
-      _showSnackBar(
-          '\u81f3\u5c11\u9700\u8981\u4e24\u540d\u5b66\u751f\u624d\u80fd\u6dfb\u52a0\u7279\u6b8a\u7ea6\u675f\u3002');
+      _showSnackBar('至少需要两名学生才能添加特殊约束。');
       return;
     }
     String? studentAId = _students.first.id;
@@ -517,13 +504,13 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setInnerState) => AlertDialog(
-          title: const Text('\u6dfb\u52a0\u7279\u6b8a\u7ea6\u675f'),
+          title: const Text('添加特殊约束'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: studentAId,
-                decoration: const InputDecoration(labelText: '\u5b66\u751f A'),
+                decoration: const InputDecoration(labelText: '学生甲'),
                 items: _students
                     .map((student) => DropdownMenuItem<String>(
                         value: student.id, child: Text(student.name)))
@@ -533,7 +520,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: studentBId,
-                decoration: const InputDecoration(labelText: '\u5b66\u751f B'),
+                decoration: const InputDecoration(labelText: '学生乙'),
                 items: _students
                     .map((student) => DropdownMenuItem<String>(
                         value: student.id, child: Text(student.name)))
@@ -543,16 +530,15 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 12),
               DropdownButtonFormField<PairConstraintType>(
                 initialValue: type,
-                decoration: const InputDecoration(
-                    labelText: '\u7ea6\u675f\u7c7b\u578b'),
-                items: const [
-                  DropdownMenuItem(
-                      value: PairConstraintType.mustAdjacent,
-                      child: Text('\u5fc5\u987b\u76f8\u90bb')),
-                  DropdownMenuItem(
-                      value: PairConstraintType.cannotAdjacent,
-                      child: Text('\u4e0d\u80fd\u76f8\u90bb')),
-                ],
+                decoration: const InputDecoration(labelText: '约束类型'),
+                items: PairConstraintType.values
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(_constraintTypeLabel(value)),
+                      ),
+                    )
+                    .toList(),
                 onChanged: (value) {
                   if (value != null) setInnerState(() => type = value);
                 },
@@ -562,11 +548,11 @@ class _HomePageState extends State<HomePage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('\u53d6\u6d88'),
+              child: const Text('取消'),
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('\u6dfb\u52a0'),
+              child: const Text('添加'),
             ),
           ],
         ),
@@ -575,8 +561,7 @@ class _HomePageState extends State<HomePage> {
 
     if (confirmed != true || studentAId == null || studentBId == null) return;
     if (studentAId == studentBId) {
-      _showSnackBar(
-          '\u7279\u6b8a\u7ea6\u675f\u5fc5\u987b\u9009\u62e9\u4e24\u540d\u4e0d\u540c\u7684\u5b66\u751f\u3002');
+      _showSnackBar('特殊约束必须选择两名不同的学生。');
       return;
     }
     final exists = _pairConstraints.any((constraint) {
@@ -587,7 +572,7 @@ class _HomePageState extends State<HomePage> {
       return samePair && constraint.type == type;
     });
     if (exists) {
-      _showSnackBar('\u8be5\u7279\u6b8a\u7ea6\u675f\u5df2\u5b58\u5728\u3002');
+      _showSnackBar('该特殊约束已存在。');
       return;
     }
     setState(() {
@@ -619,8 +604,7 @@ class _HomePageState extends State<HomePage> {
   void _handleSwapSeatTap(int row, int col) {
     final assignment = _assignmentAt(row, col);
     if (assignment == null) {
-      _showSnackBar(
-          '\u8be5\u5ea7\u4f4d\u4e0a\u6ca1\u6709\u5b66\u751f\uff0c\u65e0\u6cd5\u6362\u5ea7\u3002');
+      _showSnackBar('该座位上没有学生，无法换座。');
       return;
     }
     if (_swapFirstStudentId == null) {
@@ -653,8 +637,7 @@ class _HomePageState extends State<HomePage> {
     final secondSeatKey = '${list[j].seat.row}-${list[j].seat.col}';
     if (_fixedSeatStudentMap.containsKey(firstSeatKey) ||
         _fixedSeatStudentMap.containsKey(secondSeatKey)) {
-      _showSnackBar(
-          '\u56fa\u5b9a\u5ea7\u4f4d\u4e0d\u80fd\u53c2\u4e0e\u624b\u52a8\u6362\u5ea7\u3002');
+      _showSnackBar('固定座位不能参与手动换座。');
       return;
     }
 
@@ -669,9 +652,8 @@ class _HomePageState extends State<HomePage> {
       pairConstraints: _pairConstraints,
     );
     if (!ruleCheck.allSatisfied) {
-      final summary = _buildUnmetRuleMessages(ruleCheck).take(2).join('\uff1b');
-      _showSnackBar(
-          '\u6362\u5ea7\u540e\u4f1a\u7834\u574f\u5f53\u524d\u89c4\u5219\uff1a$summary');
+      final summary = _buildUnmetRuleMessages(ruleCheck).take(2).join('；');
+      _showSnackBar('换座后会破坏当前规则：$summary');
       return;
     }
 
@@ -745,7 +727,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   String _studentNameById(String? id) {
-    return _studentById(id)?.name ?? '\u672a\u77e5\u5b66\u751f';
+    return _studentById(id)?.name ?? '未知学生';
+  }
+
+  String _constraintTypeLabel(PairConstraintType type) {
+    return switch (type) {
+      PairConstraintType.mustAdjacent => '必须相邻',
+      PairConstraintType.cannotAdjacent => '不能相邻',
+      PairConstraintType.mustDeskMate => '必须同桌',
+      PairConstraintType.mustFrontBack => '必须前后排',
+      PairConstraintType.avoidDeskMate => '避免同桌',
+      PairConstraintType.avoidFrontBack => '避免前后排',
+    };
   }
 
   RuleCheckResult _currentRuleCheck() {
@@ -761,7 +754,7 @@ class _HomePageState extends State<HomePage> {
     for (final status in ruleCheck.fixedSeatStatuses) {
       if (!status.isSatisfied) {
         messages.add(
-            '\u56fa\u5b9a\u5ea7\u4f4d\u672a\u6ee1\u8db3\uff1a${_studentNameById(status.expectedStudentId)} \u4e0d\u5728\u5ea7\u4f4d ${status.seatKey}');
+            '固定座位未满足：${_studentNameById(status.expectedStudentId)} 不在座位 ${status.seatKey}');
       }
     }
     for (final status in ruleCheck.pairConstraintStatuses) {
@@ -769,21 +762,19 @@ class _HomePageState extends State<HomePage> {
       final aName = _studentNameById(status.constraint.studentAId);
       final bName = _studentNameById(status.constraint.studentBId);
       if (status.studentASeat == null || status.studentBSeat == null) {
-        messages.add(
-            '\u7279\u6b8a\u7ea6\u675f\u672a\u6ee1\u8db3\uff1a$aName \u548c $bName \u672a\u5168\u90e8\u5b89\u6392\u5230\u5ea7\u4f4d');
-      } else if (status.constraint.type == PairConstraintType.mustAdjacent) {
-        messages.add(
-            '\u5fc5\u987b\u76f8\u90bb\u672a\u6ee1\u8db3\uff1a$aName \u548c $bName \u6ca1\u6709\u76f8\u90bb');
-      } else if (status.relation == SeatRelation.deskMate) {
-        messages.add(
-            '\u4e0d\u80fd\u76f8\u90bb\u672a\u6ee1\u8db3\uff1a$aName \u548c $bName \u6210\u4e3a\u540c\u684c');
-      } else if (status.relation == SeatRelation.frontBack) {
-        messages.add(
-            '\u4e0d\u80fd\u76f8\u90bb\u672a\u6ee1\u8db3\uff1a$aName \u548c $bName \u6210\u4e3a\u524d\u540e\u6392');
-      } else {
-        messages.add(
-            '\u4e0d\u80fd\u76f8\u90bb\u672a\u6ee1\u8db3\uff1a$aName \u548c $bName \u4f4d\u7f6e\u8fc7\u8fd1');
+        messages.add('特殊约束未满足：$aName 和 $bName 未全部安排到座位'
+            '（${_constraintTypeLabel(status.constraint.type)}）');
+        continue;
       }
+      final message = switch (status.constraint.type) {
+        PairConstraintType.mustAdjacent => '必须相邻未满足：$aName 和 $bName 没有相邻',
+        PairConstraintType.cannotAdjacent => '不能相邻未满足：$aName 和 $bName 仍然相邻',
+        PairConstraintType.mustDeskMate => '必须同桌未满足：$aName 和 $bName 没有成为同桌',
+        PairConstraintType.mustFrontBack => '必须前后排未满足：$aName 和 $bName 没有成为前后排',
+        PairConstraintType.avoidDeskMate => '避免同桌未满足：$aName 和 $bName 成为同桌',
+        PairConstraintType.avoidFrontBack => '避免前后排未满足：$aName 和 $bName 成为前后排',
+      };
+      messages.add(message);
     }
     return messages;
   }
@@ -834,19 +825,11 @@ class _HomePageState extends State<HomePage> {
 
   String _studentSummary(Student student) {
     final rankText = student.rank == null ? '-' : student.rank.toString();
-    final totalText = _scoreText(
-        student, const ['\u603b\u5206', '\u603b\u6210\u7ee9', '\u603b\u8ba1']);
-    final chineseText =
-        _scoreText(student, const ['\u8bed\u6587', '\u8bed\u6587\u6210\u7ee9']);
-    final mathText =
-        _scoreText(student, const ['\u6570\u5b66', '\u6570\u5b66\u6210\u7ee9']);
-    final englishText = _scoreText(student, const [
-      '\u5916\u8bed',
-      '\u82f1\u8bed',
-      '\u82f1\u6587',
-      '\u82f1\u8bed\u6210\u7ee9'
-    ]);
-    return '${student.name} / \u6392\u540d\uff1a$rankText / \u603b\u5206\uff1a$totalText / \u8bed\u6587\uff1a$chineseText / \u6570\u5b66\uff1a$mathText / \u5916\u8bed\uff1a$englishText';
+    final totalText = _scoreText(student, const ['总分', '总成绩', '总计']);
+    final chineseText = _scoreText(student, const ['语文', '语文成绩']);
+    final mathText = _scoreText(student, const ['数学', '数学成绩']);
+    final englishText = _scoreText(student, const ['外语', '英语', '英文', '英语成绩']);
+    return '${student.name} / 排名：$rankText / 总分：$totalText / 语文：$chineseText / 数学：$mathText / 外语：$englishText';
   }
 
   void _showSnackBar(String message) {
@@ -862,7 +845,7 @@ class _HomePageState extends State<HomePage> {
     final fixedSeatLabels = _buildFixedSeatLabelMap();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('\u667a\u80fd\u6392\u5ea7\u52a9\u624b')),
+      appBar: AppBar(title: const Text('智能排座助手')),
       body: Column(
         children: [
           if (_loading) const LinearProgressIndicator(),
@@ -877,12 +860,12 @@ class _HomePageState extends State<HomePage> {
                     ElevatedButton.icon(
                       onPressed: _loading ? null : _pickAndImportExcel,
                       icon: const Icon(Icons.upload_file),
-                      label: const Text('\u5bfc\u5165 Excel'),
+                      label: const Text('导入 Excel'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _loading ? null : _resetAllState,
                       icon: const Icon(Icons.refresh),
-                      label: const Text('\u91cd\u7f6e'),
+                      label: const Text('重置'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _loading
@@ -895,9 +878,7 @@ class _HomePageState extends State<HomePage> {
                               }
                             },
                       icon: const Icon(Icons.grid_on),
-                      label: Text(_editingLayout
-                          ? '\u5b8c\u6210\u5e03\u5c40'
-                          : '\u7f16\u8f91\u5e03\u5c40'),
+                      label: Text(_editingLayout ? '完成布局' : '编辑布局'),
                     ),
                     OutlinedButton.icon(
                       onPressed:
@@ -915,9 +896,7 @@ class _HomePageState extends State<HomePage> {
                                   });
                                 },
                       icon: const Icon(Icons.push_pin_outlined),
-                      label: Text(_editingFixedSeats
-                          ? '\u5b8c\u6210\u56fa\u5b9a\u5ea7\u4f4d'
-                          : '\u56fa\u5b9a\u5ea7\u4f4d'),
+                      label: Text(_editingFixedSeats ? '完成固定座位' : '固定座位'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _students.length < 2 ||
@@ -927,7 +906,7 @@ class _HomePageState extends State<HomePage> {
                           ? null
                           : _showAddConstraintDialog,
                       icon: const Icon(Icons.link),
-                      label: const Text('\u6dfb\u52a0\u7ea6\u675f'),
+                      label: const Text('添加约束'),
                     ),
                     OutlinedButton.icon(
                       onPressed: _assignments.isEmpty
@@ -944,48 +923,44 @@ class _HomePageState extends State<HomePage> {
                               });
                             },
                       icon: const Icon(Icons.swap_horiz),
-                      label: Text(_adjustingSeats
-                          ? '\u5b8c\u6210\u6362\u5ea7'
-                          : '\u624b\u52a8\u6362\u5ea7'),
+                      label: Text(_adjustingSeats ? '完成换座' : '手动换座'),
                     ),
                     ElevatedButton.icon(
                       onPressed: _canArrangeSeats ? _arrangeSeats : null,
                       icon: const Icon(Icons.auto_fix_high),
-                      label: const Text('\u81ea\u52a8\u6392\u5ea7'),
+                      label: const Text('自动排座'),
                     ),
                     FilledButton.icon(
                       onPressed: _loading ? null : _showExportOptions,
                       icon: const Icon(Icons.download),
-                      label: const Text('\u5bfc\u51fa'),
+                      label: const Text('导出'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Text(
-                    '\u5b66\u751f\u4eba\u6570\uff1a${_students.length}    \u53ef\u7528\u5ea7\u4f4d\uff1a${_availableSeatCount(_layout)}    \u56fa\u5b9a\u5ea7\u4f4d\uff1a${_fixedSeatStudentMap.length}    \u7279\u6b8a\u7ea6\u675f\uff1a${_pairConstraints.length}'),
+                    '学生人数：${_students.length}    可用座位：${_availableSeatCount(_layout)}    固定座位：${_fixedSeatStudentMap.length}    特殊约束：${_pairConstraints.length}'),
                 const SizedBox(height: 12),
                 if (_editingLayout)
                   const Card(
                       child: Padding(
                           padding: EdgeInsets.all(12),
-                          child: Text(
-                              '\u5f53\u524d\u5904\u4e8e\u5e03\u5c40\u7f16\u8f91\u6a21\u5f0f\uff0c\u70b9\u51fb\u5ea7\u4f4d\u53ef\u5207\u6362\u4e3a\u53ef\u7528\u6216\u4e0d\u53ef\u7528\u3002'))),
+                          child: Text('当前处于布局编辑模式，点击座位可切换为可用或不可用。'))),
                 if (_editingFixedSeats)
                   const Card(
                       child: Padding(
                           padding: EdgeInsets.all(12),
-                          child: Text(
-                              '\u5f53\u524d\u5904\u4e8e\u56fa\u5b9a\u5ea7\u4f4d\u6a21\u5f0f\uff0c\u70b9\u51fb\u5ea7\u4f4d\u53ef\u7ed1\u5b9a\u5b66\u751f\u3002'))),
+                          child: Text('当前处于固定座位模式，点击座位可绑定学生。'))),
                 if (_adjustingSeats)
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Text(
                         _swapFirstStudentId == null
-                            ? '\u5f53\u524d\u5904\u4e8e\u624b\u52a8\u6362\u5ea7\u6a21\u5f0f\uff0c\u8bf7\u5148\u70b9\u51fb\u7b2c\u4e00\u4f4d\u5b66\u751f\u3002'
+                            ? '当前处于手动换座模式，请先点击第一位学生。'
                             : (_swapSecondStudentId == null
-                                ? '\u5df2\u9009\u62e9\u7b2c\u4e00\u4f4d\u5b66\u751f\uff1a${_studentNameById(_swapFirstStudentId)}\uff0c\u8bf7\u518d\u70b9\u51fb\u7b2c\u4e8c\u4f4d\u5b66\u751f\u3002'
-                                : '\u5df2\u9009\u62e9\u5f85\u6362\u5ea7\u7684\u4e24\u540d\u5b66\u751f\uff0c\u8bf7\u70b9\u51fb\u53f3\u4fa7\u6309\u94ae\u786e\u8ba4\u6216\u64a4\u9500\u3002'),
+                                ? '已选择第一位学生：${_studentNameById(_swapFirstStudentId)}，请再点击第二位学生。'
+                                : '已选择待换座的两名学生，请点击右侧按钮确认或撤销。'),
                       ),
                     ),
                   ),
@@ -996,13 +971,12 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('\u5b66\u751f\u5217\u8868',
+                        const Text('学生列表',
                             style: TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 8),
                         if (_students.isEmpty)
-                          const Text(
-                              '\u6682\u672a\u5bfc\u5165\u5b66\u751f\u6570\u636e\u3002')
+                          const Text('暂未导入学生数据。')
                         else ...[
                           const DefaultTextStyle(
                             style: TextStyle(
@@ -1011,8 +985,7 @@ class _HomePageState extends State<HomePage> {
                                 color: Colors.black54),
                             child: Padding(
                               padding: EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                  '\u59d3\u540d / \u6392\u540d / \u603b\u5206 / \u8bed\u6587 / \u6570\u5b66 / \u5916\u8bed'),
+                              child: Text('姓名 / 排名 / 总分 / 语文 / 数学 / 外语'),
                             ),
                           ),
                           SizedBox(
@@ -1043,13 +1016,12 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('\u7279\u6b8a\u7ea6\u675f',
+                        const Text('特殊约束',
                             style: TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 8),
                         if (_pairConstraints.isEmpty)
-                          const Text(
-                              '\u5f53\u524d\u8fd8\u6ca1\u6709\u7279\u6b8a\u7ea6\u675f\u3002')
+                          const Text('当前还没有特殊约束。')
                         else
                           ..._pairConstraints.map(
                             (constraint) => Padding(
@@ -1065,11 +1037,7 @@ class _HomePageState extends State<HomePage> {
                                         Text(
                                             '${_studentNameById(constraint.studentAId)} <-> ${_studentNameById(constraint.studentBId)}'),
                                         Text(
-                                          constraint.type ==
-                                                  PairConstraintType
-                                                      .mustAdjacent
-                                              ? '\u5fc5\u987b\u76f8\u90bb'
-                                              : '\u4e0d\u80fd\u76f8\u90bb',
+                                          _constraintTypeLabel(constraint.type),
                                           style: const TextStyle(
                                               color: Colors.black54),
                                         ),
@@ -1099,7 +1067,7 @@ class _HomePageState extends State<HomePage> {
                         Row(
                           children: [
                             const Expanded(
-                              child: Text('\u5ea7\u4f4d\u56fe',
+                              child: Text('座位图',
                                   style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600)),
@@ -1107,14 +1075,13 @@ class _HomePageState extends State<HomePage> {
                             if (_adjustingSeats && _canUndoLastSwap)
                               TextButton(
                                 onPressed: _undoLastSwap,
-                                child: const Text(
-                                    '\u64a4\u9500\u4e0a\u4e00\u6b65'),
+                                child: const Text('撤销上一步'),
                               ),
                             if (_adjustingSeats)
                               FilledButton.tonal(
                                 onPressed:
                                     _canConfirmSwap ? _applyPendingSwap : null,
-                                child: const Text('\u786e\u8ba4\u6362\u5ea7'),
+                                child: const Text('确认换座'),
                               ),
                           ],
                         ),
@@ -1141,24 +1108,13 @@ class _HomePageState extends State<HomePage> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
+                            _LegendBox(color: Color(0xFFFFF8E1), label: '可用座位'),
+                            _LegendBox(color: Color(0xFFFFE082), label: '固定座位'),
+                            _LegendBox(color: Color(0xFFE8F5E9), label: '特殊约束'),
+                            _LegendBox(color: Color(0xFFFFE0E0), label: '规则冲突'),
                             _LegendBox(
-                                color: Color(0xFFFFF8E1),
-                                label: '\u53ef\u7528\u5ea7\u4f4d'),
-                            _LegendBox(
-                                color: Color(0xFFFFE082),
-                                label: '\u56fa\u5b9a\u5ea7\u4f4d'),
-                            _LegendBox(
-                                color: Color(0xFFE8F5E9),
-                                label: '\u7279\u6b8a\u7ea6\u675f'),
-                            _LegendBox(
-                                color: Color(0xFFFFE0E0),
-                                label: '\u89c4\u5219\u51b2\u7a81'),
-                            _LegendBox(
-                                color: Color(0xFFE0E0E0),
-                                label: '\u4e0d\u53ef\u7528\u5ea7\u4f4d'),
-                            _LegendBox(
-                                color: Color(0xFFBBDEFB),
-                                label: '\u5f53\u524d\u9009\u4e2d'),
+                                color: Color(0xFFE0E0E0), label: '不可用座位'),
+                            _LegendBox(color: Color(0xFFBBDEFB), label: '当前选中'),
                           ],
                         ),
                       ],
