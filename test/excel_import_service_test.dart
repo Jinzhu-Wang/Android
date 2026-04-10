@@ -23,8 +23,18 @@ void main() {
     test('imports total score and subject scores without merging them', () async {
       final path = await _writeWorkbook(tempDir, [
         _textRow(['姓名', '总分', '语文', '数学']),
-        [TextCellValue('张三'), IntCellValue(280), IntCellValue(100), 90],
-        [TextCellValue('李四'), IntCellValue(300), IntCellValue(90), 80],
+        [
+          TextCellValue('张三'),
+          const IntCellValue(280),
+          const IntCellValue(100),
+          90,
+        ],
+        [
+          TextCellValue('李四'),
+          const IntCellValue(300),
+          const IntCellValue(90),
+          80,
+        ],
       ]);
 
       final students = await service.importFromExcelPath(path);
@@ -46,9 +56,13 @@ void main() {
     test('assigns rank from subject sum when total score is absent', () async {
       final path = await _writeWorkbook(tempDir, [
         _textRow(['姓名', '语文', '数学']),
-        [TextCellValue('张三'), IntCellValue(80), IntCellValue(90)],
-        [TextCellValue('李四'), IntCellValue(95), IntCellValue(96)],
-        [TextCellValue('王五'), TextCellValue('缺考'), IntCellValue(60)],
+        [TextCellValue('张三'), const IntCellValue(80), const IntCellValue(90)],
+        [TextCellValue('李四'), const IntCellValue(95), const IntCellValue(96)],
+        [
+          TextCellValue('王五'),
+          TextCellValue('缺考'),
+          const IntCellValue(60),
+        ],
       ]);
 
       final students = await service.importFromExcelPath(path);
@@ -67,8 +81,12 @@ void main() {
     test('keeps explicit rank order when every student has rank', () async {
       final path = await _writeWorkbook(tempDir, [
         _textRow(['姓名', '名次', '总分']),
-        [TextCellValue('张三'), TextCellValue('第2名'), IntCellValue(300)],
-        [TextCellValue('李四'), IntCellValue(1), IntCellValue(280)],
+        [
+          TextCellValue('张三'),
+          TextCellValue('第2名'),
+          const IntCellValue(300),
+        ],
+        [TextCellValue('李四'), const IntCellValue(1), const IntCellValue(280)],
       ]);
 
       final students = await service.importFromExcelPath(path);
@@ -80,7 +98,7 @@ void main() {
     test('throws a readable exception when name column is missing', () async {
       final path = await _writeWorkbook(tempDir, [
         _textRow(['学号', '总分']),
-        [TextCellValue('001'), IntCellValue(300)],
+        [TextCellValue('001'), const IntCellValue(300)],
       ]);
 
       await expectLater(
