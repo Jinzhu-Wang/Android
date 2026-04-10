@@ -6,4 +6,5 @@
 .metadata
 build/
 android/.gradle/
+android/.kotlin/errors/
 ios/Pods/
