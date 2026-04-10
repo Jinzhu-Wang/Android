@@ -995,22 +995,13 @@ class _HomePageState extends State<HomePage> {
       _layout.cols,
       _layout.disabledSeats,
     );
-    final groups = await showDialog<List<SeatGroup>>(
+    return showDialog<List<SeatGroup>>(
       context: context,
       builder: (context) => GroupEditorDialog(
         layout: _layout,
         initialGroups: validGroups,
       ),
     );
-  }
-
-  Future<void> _showGroupEditorDialog() async {
-    final groups = await _pickUserDefinedGroups(_userDefinedGroups);
-    if (groups == null) return;
-
-    setState(() {
-      _userDefinedGroups = groups;
-    });
   }
 
   Future<void> _showArrangeConfigDialog() async {
