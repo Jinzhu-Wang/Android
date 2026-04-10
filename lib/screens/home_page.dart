@@ -103,6 +103,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _students = students;
         _assignments = <SeatingAssignment>[];
+        _layout = const ClassroomLayout(rows: 7, cols: 8);
         _layoutConfigured = false;
         _editingLayout = false;
         _editingFixedSeats = false;
