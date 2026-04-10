@@ -2,6 +2,7 @@ import '../models/student_models.dart';
 import 'constraints/constraint_optimizer.dart';
 import 'core/arrange_models.dart';
 import 'core/constraint_models.dart';
+import 'core/seat_utils.dart';
 import 'grouping/grouping_mode.dart';
 import 'grouping/no_grouping_mode.dart';
 import 'grouping/user_defined_grouping_mode.dart';
@@ -18,8 +19,7 @@ export 'core/arrange_models.dart'
         SeatGroup;
 export 'core/constraint_models.dart'
     show PairConstraintType, StudentPairConstraint;
-
-enum SeatRelation { deskMate, frontBack, other }
+export 'core/seat_utils.dart' show SeatRelation;
 
 class RuleCheckResult {
   const RuleCheckResult({
@@ -131,7 +131,7 @@ class SeatArranger {
     }
 
     final assignments = draft.assignments.toList()
-      ..sort((a, b) => _compareSeatKey(_seatKey(a.seat), _seatKey(b.seat)));
+      ..sort((a, b) => compareSeatKey(seatKey(a.seat), seatKey(b.seat)));
     return ArrangeResult(
       assignments: assignments,
       groups: draft.groups,
@@ -156,7 +156,7 @@ class SeatArranger {
     Map<String, String> fixedSeatStudentMap = const {},
     List<StudentPairConstraint> pairConstraints = const [],
   }) {
-    final bySeat = {for (final a in assignments) _seatKey(a.seat): a};
+    final bySeat = {for (final a in assignments) seatKey(a.seat): a};
     final byStudent = {for (final a in assignments) a.student.id: a};
     final fixedStatuses = <FixedSeatStatus>[];
     final pairStatuses = <PairConstraintStatus>[];
@@ -185,7 +185,7 @@ class SeatArranger {
       final aSeat = byStudent[raw.studentAId]?.seat;
       final bSeat = byStudent[raw.studentBId]?.seat;
       final relation =
-          aSeat == null || bSeat == null ? null : _seatRelation(aSeat, bSeat);
+          aSeat == null || bSeat == null ? null : seatRelation(aSeat, bSeat);
       final satisfied = relation != null && constraint.matches(relation);
       pairStatuses.add(
         PairConstraintStatus(
@@ -302,13 +302,13 @@ class SeatArranger {
     Map<String, Student> studentsById,
     ClassroomLayout layout,
   ) {
-    final disabledSeatKeys = layout.disabledSeats.map(_seatKey).toSet();
+    final disabledSeatKeys = layout.disabledSeats.map(seatKey).toSet();
     final assignments = <SeatingAssignment>[];
     final assignedStudentIds = <String>{};
     final fixedEntries = fixedSeatStudentMap.entries.toList()
-      ..sort((a, b) => _compareSeatKey(a.key, b.key));
+      ..sort((a, b) => compareSeatKey(a.key, b.key));
     for (final entry in fixedEntries) {
-      final seat = _seatFromKey(entry.key);
+      final seat = seatFromKey(entry.key);
       final student = studentsById[entry.value];
       if (seat == null || student == null) {
         continue;
@@ -325,12 +325,12 @@ class SeatArranger {
   }
 
   List<SeatPosition> _buildAvailableSeats(ClassroomLayout layout) {
-    final disabledSeatKeys = layout.disabledSeats.map(_seatKey).toSet();
+    final disabledSeatKeys = layout.disabledSeats.map(seatKey).toSet();
     final seats = <SeatPosition>[];
     for (var row = 0; row < layout.rows; row++) {
       for (var col = 0; col < layout.cols; col++) {
         final seat = SeatPosition(row: row, col: col);
-        if (!disabledSeatKeys.contains(_seatKey(seat))) {
+        if (!disabledSeatKeys.contains(seatKey(seat))) {
           seats.add(seat);
         }
       }
@@ -355,18 +355,13 @@ class SeatArranger {
 
   List<DeskMatePair> _buildDeskMatePairs(List<SeatingAssignment> assignments) {
     final result = <DeskMatePair>[];
-    for (var i = 0; i < assignments.length; i++) {
-      for (var j = i + 1; j < assignments.length; j++) {
-        if (_seatRelation(assignments[i].seat, assignments[j].seat) ==
-            SeatRelation.deskMate) {
-          result.add(
-            DeskMatePair(
-              studentAId: assignments[i].student.id,
-              studentBId: assignments[j].student.id,
-            ),
-          );
-        }
-      }
+    for (final pair in deskMateAssignmentPairs(assignments)) {
+      result.add(
+        DeskMatePair(
+          studentAId: pair.$1.student.id,
+          studentBId: pair.$2.student.id,
+        ),
+      );
     }
     return result;
   }
@@ -394,36 +389,6 @@ class SeatArranger {
     return 0;
   }
 
-  SeatPosition? _seatFromKey(String key) {
-    final parts = key.split('-');
-    if (parts.length != 2) return null;
-    final row = int.tryParse(parts[0]);
-    final col = int.tryParse(parts[1]);
-    if (row == null || col == null) return null;
-    return SeatPosition(row: row, col: col);
-  }
-
-  int _compareSeatKey(String a, String b) {
-    final seatA = _seatFromKey(a);
-    final seatB = _seatFromKey(b);
-    if (seatA == null || seatB == null) return a.compareTo(b);
-    final rowCompare = seatA.row.compareTo(seatB.row);
-    if (rowCompare != 0) return rowCompare;
-    return seatA.col.compareTo(seatB.col);
-  }
-
-  SeatRelation _seatRelation(SeatPosition a, SeatPosition b) {
-    final sameRow = a.row == b.row;
-    final sameCol = a.col == b.col;
-    if (sameRow && (a.col - b.col).abs() == 1) {
-      return SeatRelation.deskMate;
-    }
-    if (sameCol && (a.row - b.row).abs() == 1) {
-      return SeatRelation.frontBack;
-    }
-    return SeatRelation.other;
-  }
-
   String _constraintMessage(
     StudentPairConstraint constraint,
     SeatRelation? actualRelation,
@@ -445,8 +410,6 @@ class SeatArranger {
     return '特殊约束未满足：${constraint.studentAId} 和 '
         '${constraint.studentBId} 需要“$expectedText”，实际为“$relationText”。';
   }
-
-  String _seatKey(SeatPosition seat) => '${seat.row}-${seat.col}';
 }
 
 class _NormalizedConstraint {

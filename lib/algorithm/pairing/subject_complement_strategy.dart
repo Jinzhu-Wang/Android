@@ -1,6 +1,7 @@
 import '../../models/student_models.dart';
 import '../core/arrange_models.dart';
 import '../core/constraint_models.dart';
+import '../core/seat_utils.dart';
 import 'pairing_strategy.dart';
 
 class SubjectComplementStrategy extends PairingStrategy {
@@ -16,16 +17,14 @@ class SubjectComplementStrategy extends PairingStrategy {
     required List<StudentPairConstraint> pairConstraints,
   }) {
     final assignments = [...lockedAssignments];
-    final lockedSeatKeys = lockedAssignments
-        .map((assignment) => '${assignment.seat.row}-${assignment.seat.col}')
-        .toSet();
+    final lockedSeatKeys =
+        lockedAssignments.map((assignment) => seatKey(assignment.seat)).toSet();
     final availableGroups = groups
         .map(
           (group) => SeatGroup(
             groupId: group.groupId,
             seats: group.seats.where((seat) {
-              final key = '${seat.row}-${seat.col}';
-              return !lockedSeatKeys.contains(key);
+              return !lockedSeatKeys.contains(seatKey(seat));
             }).toList(),
           ),
         )
@@ -126,7 +125,7 @@ class SubjectComplementStrategy extends PairingStrategy {
         return a.col.compareTo(b.col);
       });
     final availableStudents = students.toList();
-    final seatPairs = _deskMateSeatPairs(sortedSeats);
+    final seatPairs = deskMateSeatPairs(sortedSeats);
     final usedIds = <String>{};
 
     for (final seatPair in seatPairs) {
@@ -143,16 +142,14 @@ class SubjectComplementStrategy extends PairingStrategy {
       usedIds.add(pair.$2.student.id);
     }
 
-    final assignedSeatKeys = result
-        .map((assignment) => '${assignment.seat.row}-${assignment.seat.col}')
-        .toSet();
+    final assignedSeatKeys =
+        result.map((assignment) => seatKey(assignment.seat)).toSet();
     final looseStudents = availableStudents
         .where((student) => !usedIds.contains(student.student.id))
         .toList()
       ..sort((a, b) => b.totalScore.compareTo(a.totalScore));
     final looseSeats = sortedSeats.where((seat) {
-      final key = '${seat.row}-${seat.col}';
-      return !assignedSeatKeys.contains(key);
+      return !assignedSeatKeys.contains(seatKey(seat));
     }).toList();
 
     for (var index = 0;
@@ -250,7 +247,7 @@ class SubjectComplementStrategy extends PairingStrategy {
           if (rowCompare != 0) return rowCompare;
           return a.col.compareTo(b.col);
         });
-      final deskPairs = _deskMateSeatPairs(seats);
+      final deskPairs = deskMateSeatPairs(seats);
       final usedSeatKeys = <String>{};
 
       for (var index = 0;
@@ -265,12 +262,12 @@ class SubjectComplementStrategy extends PairingStrategy {
         result.add(
           SeatingAssignment(seat: seatPair.$2, student: pair.$2.student),
         );
-        usedSeatKeys.add('${seatPair.$1.row}-${seatPair.$1.col}');
-        usedSeatKeys.add('${seatPair.$2.row}-${seatPair.$2.col}');
+        usedSeatKeys.add(seatKey(seatPair.$1));
+        usedSeatKeys.add(seatKey(seatPair.$2));
       }
 
       final looseSeats = seats.where(
-        (seat) => !usedSeatKeys.contains('${seat.row}-${seat.col}'),
+        (seat) => !usedSeatKeys.contains(seatKey(seat)),
       );
       for (final seat in looseSeats) {
         final student = nextLooseStudent();
@@ -353,26 +350,5 @@ class SubjectComplementStrategy extends PairingStrategy {
       }
     }
     return false;
-  }
-
-  List<(SeatPosition, SeatPosition)> _deskMateSeatPairs(
-      List<SeatPosition> seats) {
-    final rowMap = <int, List<SeatPosition>>{};
-    for (final seat in seats) {
-      rowMap.putIfAbsent(seat.row, () => <SeatPosition>[]).add(seat);
-    }
-    final pairs = <(SeatPosition, SeatPosition)>[];
-    for (final rowSeats in rowMap.values) {
-      rowSeats.sort((a, b) => a.col.compareTo(b.col));
-      for (var index = 0; index < rowSeats.length - 1; index++) {
-        final left = rowSeats[index];
-        final right = rowSeats[index + 1];
-        if ((left.col - right.col).abs() == 1) {
-          pairs.add((left, right));
-          index++;
-        }
-      }
-    }
-    return pairs;
   }
 }

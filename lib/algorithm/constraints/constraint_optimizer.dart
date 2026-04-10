@@ -1,6 +1,7 @@
 import '../../models/student_models.dart';
 import '../core/arrange_models.dart';
 import '../core/constraint_models.dart';
+import '../core/seat_utils.dart';
 
 abstract class ConstraintOptimizer {
   const ConstraintOptimizer();
@@ -14,13 +15,7 @@ class FixedSeatOptimizer extends ConstraintOptimizer {
   @override
   ArrangeDraft optimize(ArrangeDraft draft) {
     final assignments = draft.assignments.toList()
-      ..sort((a, b) {
-        final rowCompare = a.seat.row.compareTo(b.seat.row);
-        if (rowCompare != 0) {
-          return rowCompare;
-        }
-        return a.seat.col.compareTo(b.seat.col);
-      });
+      ..sort((a, b) => compareSeatPosition(a.seat, b.seat));
     return draft.copyWith(assignments: assignments);
   }
 }
@@ -60,13 +55,12 @@ class ScoreGapOptimizer extends ConstraintOptimizer {
     List<SeatingAssignment>? bestAssignments;
 
     for (var i = 0; i < assignments.length; i++) {
-      final firstKey = '${assignments[i].seat.row}-${assignments[i].seat.col}';
+      final firstKey = seatKey(assignments[i].seat);
       if (lockedSeatKeys.contains(firstKey)) {
         continue;
       }
       for (var j = i + 1; j < assignments.length; j++) {
-        final secondKey =
-            '${assignments[j].seat.row}-${assignments[j].seat.col}';
+        final secondKey = seatKey(assignments[j].seat);
         if (lockedSeatKeys.contains(secondKey)) {
           continue;
         }
@@ -102,7 +96,7 @@ class GroupBalanceOptimizer extends ConstraintOptimizer {
     final seatToGroup = <String, String>{};
     for (final group in draft.groups) {
       for (final seat in group.seats) {
-        seatToGroup['${seat.row}-${seat.col}'] = group.groupId;
+        seatToGroup[seatKey(seat)] = group.groupId;
       }
     }
 
@@ -120,19 +114,15 @@ class GroupBalanceOptimizer extends ConstraintOptimizer {
       final minGroup =
           averages.entries.reduce((a, b) => a.value < b.value ? a : b).key;
       final maxAssignments = assignments.where(
-        (assignment) =>
-            seatToGroup['${assignment.seat.row}-${assignment.seat.col}'] ==
-            maxGroup,
+        (assignment) => seatToGroup[seatKey(assignment.seat)] == maxGroup,
       );
       final minAssignments = assignments.where(
-        (assignment) =>
-            seatToGroup['${assignment.seat.row}-${assignment.seat.col}'] ==
-            minGroup,
+        (assignment) => seatToGroup[seatKey(assignment.seat)] == minGroup,
       );
       for (final high in maxAssignments) {
         for (final low in minAssignments) {
-          final highKey = '${high.seat.row}-${high.seat.col}';
-          final lowKey = '${low.seat.row}-${low.seat.col}';
+          final highKey = seatKey(high.seat);
+          final lowKey = seatKey(low.seat);
           if (lockedSeatKeys.contains(highKey) ||
               lockedSeatKeys.contains(lowKey)) {
             continue;
@@ -202,14 +192,12 @@ class SpecialRuleOptimizer extends ConstraintOptimizer {
     for (var iteration = 0; iteration < 80; iteration++) {
       var improved = false;
       for (var i = 0; i < assignments.length; i++) {
-        final firstKey =
-            '${assignments[i].seat.row}-${assignments[i].seat.col}';
+        final firstKey = seatKey(assignments[i].seat);
         if (lockedSeatKeys.contains(firstKey)) {
           continue;
         }
         for (var j = i + 1; j < assignments.length; j++) {
-          final secondKey =
-              '${assignments[j].seat.row}-${assignments[j].seat.col}';
+          final secondKey = seatKey(assignments[j].seat);
           if (lockedSeatKeys.contains(secondKey)) {
             continue;
           }
@@ -245,25 +233,10 @@ Map<String, String> _seatToGroup(List<SeatGroup> groups) {
   final result = <String, String>{};
   for (final group in groups) {
     for (final seat in group.seats) {
-      result['${seat.row}-${seat.col}'] = group.groupId;
+      result[seatKey(seat)] = group.groupId;
     }
   }
   return result;
-}
-
-List<(SeatingAssignment, SeatingAssignment)> _deskMateAssignmentPairs(
-  List<SeatingAssignment> assignments,
-) {
-  final pairs = <(SeatingAssignment, SeatingAssignment)>[];
-  for (var i = 0; i < assignments.length; i++) {
-    for (var j = i + 1; j < assignments.length; j++) {
-      if (_seatRelation(assignments[i].seat, assignments[j].seat) ==
-          _SeatRelation.deskMate) {
-        pairs.add((assignments[i], assignments[j]));
-      }
-    }
-  }
-  return pairs;
 }
 
 Map<String, double> _groupAverages(
@@ -273,8 +246,7 @@ Map<String, double> _groupAverages(
   final sums = <String, double>{};
   final counts = <String, int>{};
   for (final assignment in assignments) {
-    final groupId =
-        seatToGroup['${assignment.seat.row}-${assignment.seat.col}'];
+    final groupId = seatToGroup[seatKey(assignment.seat)];
     if (groupId == null) {
       continue;
     }
@@ -327,7 +299,7 @@ int _constraintScore(
       score -= 100000;
       continue;
     }
-    final relation = _seatRelation(first.seat, second.seat);
+    final relation = seatRelation(first.seat, second.seat);
     final valid = _matchesConstraint(constraint.type, relation);
     score += valid ? 10000 : -20000;
     if (constraint.type == PairConstraintType.mustAdjacent && valid) {
@@ -343,7 +315,7 @@ double _rankGapScore(
   Map<String, int> rankMap,
 ) {
   var score = 0.0;
-  for (final pair in _deskMateAssignmentPairs(assignments)) {
+  for (final pair in deskMateAssignmentPairs(assignments)) {
     final gap = (_rankValue(pair.$1.student, rankMap) -
             _rankValue(pair.$2.student, rankMap))
         .abs();
@@ -364,15 +336,15 @@ double _groupBalanceScore(
   return -_averageSpread(_groupAverages(assignments, seatToGroup));
 }
 
-bool _matchesConstraint(PairConstraintType type, _SeatRelation relation) {
+bool _matchesConstraint(PairConstraintType type, SeatRelation relation) {
   return switch (type) {
     PairConstraintType.mustAdjacent =>
-      relation == _SeatRelation.deskMate || relation == _SeatRelation.frontBack,
-    PairConstraintType.cannotAdjacent => relation == _SeatRelation.other,
-    PairConstraintType.mustDeskMate => relation == _SeatRelation.deskMate,
-    PairConstraintType.mustFrontBack => relation == _SeatRelation.frontBack,
-    PairConstraintType.avoidDeskMate => relation != _SeatRelation.deskMate,
-    PairConstraintType.avoidFrontBack => relation != _SeatRelation.frontBack,
+      relation == SeatRelation.deskMate || relation == SeatRelation.frontBack,
+    PairConstraintType.cannotAdjacent => relation == SeatRelation.other,
+    PairConstraintType.mustDeskMate => relation == SeatRelation.deskMate,
+    PairConstraintType.mustFrontBack => relation == SeatRelation.frontBack,
+    PairConstraintType.avoidDeskMate => relation != SeatRelation.deskMate,
+    PairConstraintType.avoidFrontBack => relation != SeatRelation.frontBack,
   };
 }
 
@@ -406,16 +378,4 @@ Map<String, int> _rankMap(List<SeatingAssignment> assignments) {
 
 int _rankValue(Student student, Map<String, int> rankMap) {
   return student.rank ?? rankMap[student.id] ?? (1 << 20);
-}
-
-enum _SeatRelation { deskMate, frontBack, other }
-
-_SeatRelation _seatRelation(SeatPosition a, SeatPosition b) {
-  if (a.row == b.row && (a.col - b.col).abs() == 1) {
-    return _SeatRelation.deskMate;
-  }
-  if (a.col == b.col && (a.row - b.row).abs() == 1) {
-    return _SeatRelation.frontBack;
-  }
-  return _SeatRelation.other;
 }

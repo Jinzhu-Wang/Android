@@ -1,6 +1,7 @@
 import '../../models/student_models.dart';
 import '../core/arrange_models.dart';
 import '../core/constraint_models.dart';
+import '../core/seat_utils.dart';
 import 'pairing_strategy.dart';
 
 class LeaderHelperStrategy extends PairingStrategy {
@@ -16,16 +17,14 @@ class LeaderHelperStrategy extends PairingStrategy {
     required List<StudentPairConstraint> pairConstraints,
   }) {
     final assignments = [...lockedAssignments];
-    final lockedSeatKeys = lockedAssignments
-        .map((assignment) => '${assignment.seat.row}-${assignment.seat.col}')
-        .toSet();
+    final lockedSeatKeys =
+        lockedAssignments.map((assignment) => seatKey(assignment.seat)).toSet();
     final availableGroups = groups
         .map(
           (group) => SeatGroup(
             groupId: group.groupId,
             seats: group.seats.where((seat) {
-              final key = '${seat.row}-${seat.col}';
-              return !lockedSeatKeys.contains(key);
+              return !lockedSeatKeys.contains(seatKey(seat));
             }).toList(),
           ),
         )
@@ -141,7 +140,7 @@ class LeaderHelperStrategy extends PairingStrategy {
       });
     final remainingStudents = students.toList()
       ..sort((a, b) => b.totalScore.compareTo(a.totalScore));
-    final deskPairs = _deskMateSeatPairs(availableSeats);
+    final deskPairs = deskMateSeatPairs(availableSeats);
     final pairedStudentIds = <String>{};
 
     for (final seatPair in deskPairs) {
@@ -160,14 +159,12 @@ class LeaderHelperStrategy extends PairingStrategy {
       pairedStudentIds.add(pair.$2.student.id);
     }
 
-    final assignedSeatKeys = result
-        .map((assignment) => '${assignment.seat.row}-${assignment.seat.col}')
-        .toSet();
+    final assignedSeatKeys =
+        result.map((assignment) => seatKey(assignment.seat)).toSet();
     final unpairedStudents = remainingStudents
         .where((student) => !pairedStudentIds.contains(student.student.id));
     final looseSeats = availableSeats.where((seat) {
-      final key = '${seat.row}-${seat.col}';
-      return !assignedSeatKeys.contains(key);
+      return !assignedSeatKeys.contains(seatKey(seat));
     }).toList();
 
     final looseStudents = unpairedStudents.toList()
@@ -262,7 +259,7 @@ class LeaderHelperStrategy extends PairingStrategy {
           if (rowCompare != 0) return rowCompare;
           return a.col.compareTo(b.col);
         });
-      final deskPairs = _deskMateSeatPairs(seats);
+      final deskPairs = deskMateSeatPairs(seats);
       final usedSeatKeys = <String>{};
 
       for (var index = 0;
@@ -277,12 +274,12 @@ class LeaderHelperStrategy extends PairingStrategy {
         result.add(
           SeatingAssignment(seat: seatPair.$2, student: pair.$2.student),
         );
-        usedSeatKeys.add('${seatPair.$1.row}-${seatPair.$1.col}');
-        usedSeatKeys.add('${seatPair.$2.row}-${seatPair.$2.col}');
+        usedSeatKeys.add(seatKey(seatPair.$1));
+        usedSeatKeys.add(seatKey(seatPair.$2));
       }
 
       final looseSeats = seats.where(
-        (seat) => !usedSeatKeys.contains('${seat.row}-${seat.col}'),
+        (seat) => !usedSeatKeys.contains(seatKey(seat)),
       );
       for (final seat in looseSeats) {
         final student = nextLooseStudent();
@@ -326,26 +323,5 @@ class LeaderHelperStrategy extends PairingStrategy {
       return null;
     }
     return (leader, bestMate);
-  }
-
-  List<(SeatPosition, SeatPosition)> _deskMateSeatPairs(
-      List<SeatPosition> seats) {
-    final seatByRow = <int, List<SeatPosition>>{};
-    for (final seat in seats) {
-      seatByRow.putIfAbsent(seat.row, () => <SeatPosition>[]).add(seat);
-    }
-    final pairs = <(SeatPosition, SeatPosition)>[];
-    for (final rowSeats in seatByRow.values) {
-      rowSeats.sort((a, b) => a.col.compareTo(b.col));
-      for (var index = 0; index < rowSeats.length - 1; index++) {
-        final current = rowSeats[index];
-        final next = rowSeats[index + 1];
-        if ((current.col - next.col).abs() == 1) {
-          pairs.add((current, next));
-          index++;
-        }
-      }
-    }
-    return pairs;
   }
 }
