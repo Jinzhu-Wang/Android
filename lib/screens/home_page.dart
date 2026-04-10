@@ -8,6 +8,7 @@ import '../services/excel_import_service.dart';
 import '../services/seat_export_service.dart';
 import 'widgets/add_constraint_dialog.dart';
 import 'widgets/arrange_config_dialog.dart';
+import 'widgets/fixed_seat_dialog.dart';
 import 'widgets/group_editor_dialog.dart';
 import 'widgets/seat_grid_widgets.dart';
 import 'widgets/student_list_dialog.dart';
@@ -423,50 +424,11 @@ class _HomePageState extends State<HomePage> {
 
     final result = await showDialog<String?>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('固定座位（第 ${row + 1} 行，第 ${col + 1} 列）'),
-        content: SizedBox(
-          width: 360,
-          height: 360,
-          child: Column(
-            children: [
-              ListTile(
-                leading: Icon(
-                  currentId == null
-                      ? Icons.check_circle
-                      : Icons.circle_outlined,
-                  color: currentId == null ? Colors.orange : null,
-                ),
-                title: const Text('清除固定座位'),
-                onTap: () => Navigator.of(context).pop(''),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: availableStudents.length,
-                  itemBuilder: (context, index) {
-                    final student = availableStudents[index];
-                    final selected = currentId == student.id;
-                    return ListTile(
-                      leading: Icon(
-                        selected ? Icons.check_circle : Icons.circle_outlined,
-                        color: selected ? Colors.orange : null,
-                      ),
-                      title: Text(student.name),
-                      onTap: () => Navigator.of(context).pop(student.id),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-        ],
+      builder: (context) => FixedSeatDialog(
+        row: row,
+        col: col,
+        currentId: currentId,
+        availableStudents: availableStudents,
       ),
     );
     if (result == null) return;
