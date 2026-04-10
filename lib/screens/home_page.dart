@@ -995,6 +995,203 @@ class _HomePageState extends State<HomePage> {
     return '${student.name} / 排名：$rankText / 总分：$totalText / 语文：$chineseText / 数学：$mathText / 外语：$englishText';
   }
 
+  String _strongestSubjectLabel(Student student) {
+    final subjects = {
+      '语文': double.tryParse(_scoreText(student, const ['语文', '语文成绩'])) ?? 0,
+      '数学': double.tryParse(_scoreText(student, const ['数学', '数学成绩'])) ?? 0,
+      '外语': double.tryParse(
+              _scoreText(student, const ['外语', '英语', '英文', '英语成绩'])) ??
+          0,
+    };
+    final best = subjects.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    return best.value <= 0 ? '未知' : best.key;
+  }
+
+  List<_DeskMateDiagnostic> _deskMateDiagnostics() {
+    final diagnostics = <_DeskMateDiagnostic>[];
+    final seenPairs = <String>{};
+    for (var i = 0; i < _assignments.length; i++) {
+      for (var j = i + 1; j < _assignments.length; j++) {
+        final first = _assignments[i];
+        final second = _assignments[j];
+        if (first.seat.row != second.seat.row ||
+            (first.seat.col - second.seat.col).abs() != 1) {
+          continue;
+        }
+        final pairKey = [first.student.id, second.student.id]..sort();
+        if (!seenPairs.add(pairKey.join('|'))) {
+          continue;
+        }
+        final firstRank = first.student.rank;
+        final secondRank = second.student.rank;
+        diagnostics.add(
+          _DeskMateDiagnostic(
+            first: first.student,
+            second: second.student,
+            rankGap: firstRank == null || secondRank == null
+                ? null
+                : (firstRank - secondRank).abs(),
+          ),
+        );
+      }
+    }
+    diagnostics.sort((a, b) => (b.rankGap ?? 0).compareTo(a.rankGap ?? 0));
+    return diagnostics;
+  }
+
+  Set<String> _studentIdsWithDeskMate(List<_DeskMateDiagnostic> diagnostics) {
+    return {
+      for (final diagnostic in diagnostics) ...[
+        diagnostic.first.id,
+        diagnostic.second.id,
+      ],
+    };
+  }
+
+  List<_GroupDiagnostic> _groupDiagnostics() {
+    if (_groupingMode != GroupingModeType.userDefinedGroup ||
+        _userDefinedGroups.isEmpty) {
+      return const [];
+    }
+    final bySeat = {
+      for (final assignment in _assignments)
+        _seatKey(assignment.seat): assignment.student,
+    };
+    final diagnostics = <_GroupDiagnostic>[];
+    for (var index = 0; index < _userDefinedGroups.length; index++) {
+      final group = _userDefinedGroups[index];
+      final students = [
+        for (final seat in group.seats)
+          if (bySeat[_seatKey(seat)] != null) bySeat[_seatKey(seat)]!,
+      ]..sort((a, b) => (a.rank ?? 9999).compareTo(b.rank ?? 9999));
+      if (students.isEmpty) {
+        continue;
+      }
+      final ranks = students.where((student) => student.rank != null).toList();
+      final averageRank = ranks.isEmpty
+          ? null
+          : ranks.fold<double>(0, (sum, student) => sum + student.rank!) /
+              ranks.length;
+      diagnostics.add(
+        _GroupDiagnostic(
+          label: '第 ${index + 1} 组',
+          students: students,
+          averageRank: averageRank,
+        ),
+      );
+    }
+    return diagnostics;
+  }
+
+  Widget _buildResultDiagnostics(RuleCheckResult ruleCheck) {
+    final deskMates = _deskMateDiagnostics();
+    final pairedStudentIds = _studentIdsWithDeskMate(deskMates);
+    final singleStudents = _assignments
+        .where(
+            (assignment) => !pairedStudentIds.contains(assignment.student.id))
+        .map((assignment) => assignment.student)
+        .toList()
+      ..sort((a, b) => (a.rank ?? 9999).compareTo(b.rank ?? 9999));
+    final maxRankGap = deskMates.isEmpty
+        ? 0
+        : deskMates
+            .map((diagnostic) => diagnostic.rankGap ?? 0)
+            .reduce((a, b) => a > b ? a : b);
+    final overThresholdCount = deskMates
+        .where((diagnostic) =>
+            diagnostic.rankGap != null &&
+            diagnostic.rankGap! > _rankGapThreshold)
+        .length;
+    final groupDiagnostics = _groupDiagnostics();
+    final unmet = _buildUnmetRuleMessages(ruleCheck);
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: const Color(0xFFF8FAFC),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        title: const Text('结果诊断'),
+        subtitle: Text(
+          '同桌 ${deskMates.length} 对，最大名次差 $maxRankGap，'
+          '${overThresholdCount == 0 ? '未超过阈值' : '$overThresholdCount 对超过阈值'}',
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _DiagnosticChip(label: '已排座', value: '${_assignments.length}'),
+                _DiagnosticChip(label: '同桌', value: '${deskMates.length} 对'),
+                _DiagnosticChip(
+                    label: '无同桌', value: '${singleStudents.length} 人'),
+                _DiagnosticChip(label: '名次阈值', value: '$_rankGapThreshold'),
+                _DiagnosticChip(label: '最大差距', value: '$maxRankGap'),
+                _DiagnosticChip(
+                  label: '规则',
+                  value: unmet.isEmpty ? '全部满足' : '${unmet.length} 项提醒',
+                ),
+              ],
+            ),
+          ),
+          if (singleStudents.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _DiagnosticSection(
+              title: '无同桌座位',
+              children: [
+                Text(
+                  singleStudents
+                      .map((student) =>
+                          '${student.name}（第${student.rank ?? '-'}名/${_strongestSubjectLabel(student)}）')
+                      .join('，'),
+                ),
+              ],
+            ),
+          ],
+          if (deskMates.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _DiagnosticSection(
+              title: '名次差最大的同桌',
+              children: [
+                for (final diagnostic in deskMates.take(5))
+                  Text(
+                    '${diagnostic.first.name}（第${diagnostic.first.rank ?? '-'}名/'
+                    '${_strongestSubjectLabel(diagnostic.first)}） <-> '
+                    '${diagnostic.second.name}（第${diagnostic.second.rank ?? '-'}名/'
+                    '${_strongestSubjectLabel(diagnostic.second)}）'
+                    '，差距 ${diagnostic.rankGap ?? '-'}',
+                  ),
+              ],
+            ),
+          ],
+          if (groupDiagnostics.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _DiagnosticSection(
+              title: '小组概览',
+              children: [
+                for (final group in groupDiagnostics)
+                  Text(
+                    '${group.label}：平均名次 '
+                    '${group.averageRank?.toStringAsFixed(1) ?? '-'}，'
+                    '${group.students.map((student) => '${student.name}(第${student.rank ?? '-'}名/${_strongestSubjectLabel(student)})').join('，')}',
+                  ),
+              ],
+            ),
+          ],
+          if (unmet.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _DiagnosticSection(
+              title: '规则提醒',
+              children: [for (final message in unmet) Text(message)],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _showSnackBar(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -1694,6 +1891,10 @@ class _HomePageState extends State<HomePage> {
                             _LegendBox(color: Color(0xFFBBDEFB), label: '当前选中'),
                           ],
                         ),
+                        if (_assignments.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _buildResultDiagnostics(ruleCheck),
+                        ],
                       ],
                     ),
                   ),
@@ -1730,6 +1931,75 @@ class _LegendBox extends StatelessWidget {
       ],
     );
   }
+}
+
+class _DiagnosticChip extends StatelessWidget {
+  const _DiagnosticChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Chip(
+      label: Text('$label：$value'),
+      visualDensity: VisualDensity.compact,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: Colors.black12),
+    );
+  }
+}
+
+class _DiagnosticSection extends StatelessWidget {
+  const _DiagnosticSection({
+    required this.title,
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _DeskMateDiagnostic {
+  const _DeskMateDiagnostic({
+    required this.first,
+    required this.second,
+    required this.rankGap,
+  });
+
+  final Student first;
+  final Student second;
+  final int? rankGap;
+}
+
+class _GroupDiagnostic {
+  const _GroupDiagnostic({
+    required this.label,
+    required this.students,
+    required this.averageRank,
+  });
+
+  final String label;
+  final List<Student> students;
+  final double? averageRank;
 }
 
 class _SeatGrid extends StatelessWidget {
