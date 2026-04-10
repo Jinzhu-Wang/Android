@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:screenshot/screenshot.dart';
 
+import '../algorithm/core/seat_utils.dart' show seatKey;
 import '../algorithm/seat_arranger.dart';
 import '../models/student_models.dart';
 import '../services/excel_import_service.dart';
@@ -402,10 +403,10 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('不可用座位不能设置固定座位。');
       return;
     }
-    final seatKey = '$row-$col';
-    final currentId = _fixedSeatStudentMap[seatKey];
+    final targetSeatKey = seatKey(SeatPosition(row: row, col: col));
+    final currentId = _fixedSeatStudentMap[targetSeatKey];
     final fixedStudentIds = _fixedSeatStudentMap.entries
-        .where((entry) => entry.key != seatKey)
+        .where((entry) => entry.key != targetSeatKey)
         .map((entry) => entry.value)
         .toSet();
     final availableStudents = _students
@@ -429,9 +430,9 @@ class _HomePageState extends State<HomePage> {
         _fixedSeatStudentMap.removeWhere((key, value) => value == studentId);
       }
       if (studentId == null) {
-        _fixedSeatStudentMap.remove(seatKey);
+        _fixedSeatStudentMap.remove(targetSeatKey);
       } else {
-        _fixedSeatStudentMap[seatKey] = studentId;
+        _fixedSeatStudentMap[targetSeatKey] = studentId;
       }
     });
   }
@@ -530,8 +531,8 @@ class _HomePageState extends State<HomePage> {
     final j = list.indexWhere((item) => item.student.id == secondId);
     if (i == -1 || j == -1) return;
 
-    final firstSeatKey = '${list[i].seat.row}-${list[i].seat.col}';
-    final secondSeatKey = '${list[j].seat.row}-${list[j].seat.col}';
+    final firstSeatKey = seatKey(list[i].seat);
+    final secondSeatKey = seatKey(list[j].seat);
     if (_fixedSeatStudentMap.containsKey(firstSeatKey) ||
         _fixedSeatStudentMap.containsKey(secondSeatKey)) {
       _showSnackBar('固定座位不能参与手动换座。');
@@ -586,7 +587,7 @@ class _HomePageState extends State<HomePage> {
       nextDisabled.removeAt(index);
     } else {
       nextDisabled.add(SeatPosition(row: row, col: col));
-      _fixedSeatStudentMap.remove('$row-$col');
+      _fixedSeatStudentMap.remove(seatKey(SeatPosition(row: row, col: col)));
       _userDefinedGroups = _removeSeatFromGroups(
         _userDefinedGroups,
         row,
@@ -666,13 +667,13 @@ class _HomePageState extends State<HomePage> {
     int cols,
     List<SeatPosition> disabledSeats,
   ) {
-    final disabledKeys = disabledSeats.map(_seatKey).toSet();
+    final disabledKeys = disabledSeats.map(seatKey).toSet();
     final usedSeatKeys = <String>{};
     final result = <SeatGroup>[];
     for (final group in groups) {
       final seats = <SeatPosition>[];
       for (final seat in group.seats) {
-        final key = _seatKey(seat);
+        final key = seatKey(seat);
         if (seat.row < 0 ||
             seat.row >= rows ||
             seat.col < 0 ||
@@ -695,18 +696,17 @@ class _HomePageState extends State<HomePage> {
     int row,
     int col,
   ) {
-    final seatKey = '$row-$col';
+    final targetSeatKey = seatKey(SeatPosition(row: row, col: col));
     return [
       for (final group in groups)
         SeatGroup(
           groupId: group.groupId,
-          seats:
-              group.seats.where((seat) => _seatKey(seat) != seatKey).toList(),
+          seats: group.seats
+              .where((seat) => seatKey(seat) != targetSeatKey)
+              .toList(),
         ),
     ].where((group) => group.seats.isNotEmpty).toList();
   }
-
-  String _seatKey(SeatPosition seat) => '${seat.row}-${seat.col}';
 
   RuleCheckResult _currentRuleCheck() {
     return _arranger.checkRules(
@@ -755,10 +755,8 @@ class _HomePageState extends State<HomePage> {
       if (status.studentASeat == null || status.studentBSeat == null) continue;
       final markType =
           status.isSatisfied ? SeatMarkType.special : SeatMarkType.warning;
-      marks['${status.studentASeat!.row}-${status.studentASeat!.col}'] =
-          markType;
-      marks['${status.studentBSeat!.row}-${status.studentBSeat!.col}'] =
-          markType;
+      marks[seatKey(status.studentASeat!)] = markType;
+      marks[seatKey(status.studentBSeat!)] = markType;
     }
     return marks;
   }
@@ -843,14 +841,14 @@ class _HomePageState extends State<HomePage> {
     }
     final bySeat = {
       for (final assignment in _assignments)
-        _seatKey(assignment.seat): assignment.student,
+        seatKey(assignment.seat): assignment.student,
     };
     final diagnostics = <_GroupDiagnostic>[];
     for (var index = 0; index < _userDefinedGroups.length; index++) {
       final group = _userDefinedGroups[index];
       final students = [
         for (final seat in group.seats)
-          if (bySeat[_seatKey(seat)] != null) bySeat[_seatKey(seat)]!,
+          if (bySeat[seatKey(seat)] != null) bySeat[seatKey(seat)]!,
       ]..sort((a, b) => (a.rank ?? 9999).compareTo(b.rank ?? 9999));
       if (students.isEmpty) {
         continue;

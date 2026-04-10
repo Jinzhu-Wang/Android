@@ -5,12 +5,14 @@ import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
 import 'package:screenshot/screenshot.dart';
 
+import '../algorithm/core/seat_utils.dart';
 import '../models/student_models.dart';
 
 class SeatExportService {
   const SeatExportService();
 
-  Future<String> exportAsImage(ScreenshotController screenshotController) async {
+  Future<String> exportAsImage(
+      ScreenshotController screenshotController) async {
     final Uint8List? bytes = await screenshotController.capture(pixelRatio: 2);
     if (bytes == null) throw Exception('截图失败');
     final name = 'seat_map_${DateTime.now().millisecondsSinceEpoch}';
@@ -58,14 +60,15 @@ String buildSeatCsv({
   required ClassroomLayout layout,
 }) {
   final bySeat = <String, String>{
-    for (final a in assignments) '${a.seat.row}-${a.seat.col}': a.student.name,
+    for (final a in assignments) seatKey(a.seat): a.student.name,
   };
   final buffer = StringBuffer('\uFEFF');
   for (var row = 0; row < layout.rows; row++) {
     final cells = <String>[];
     for (var col = 0; col < layout.cols; col++) {
       final disabled = _isSeatDisabled(layout, row, col);
-      final name = disabled ? '' : (bySeat['$row-$col'] ?? '');
+      final key = seatKey(SeatPosition(row: row, col: col));
+      final name = disabled ? '' : (bySeat[key] ?? '');
       cells.add(_csvEscape(name));
     }
     buffer.writeln(cells.join(','));

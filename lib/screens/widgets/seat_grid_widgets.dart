@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../algorithm/core/seat_utils.dart';
 import '../../models/student_models.dart';
 
 enum SeatMarkType { fixed, special, warning }
@@ -101,7 +102,7 @@ class SeatGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final bySeat = <String, SeatingAssignment>{
       for (final assignment in assignments)
-        '${assignment.seat.row}-${assignment.seat.col}': assignment,
+        seatKey(assignment.seat): assignment,
     };
     return Column(
       children: [
@@ -114,16 +115,20 @@ class SeatGrid extends StatelessWidget {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: _SeatCell(
-                        assignment: bySeat['$row-$col'],
-                        fixedSeatLabel: fixedSeatLabels['$row-$col'],
-                        disabled: isSeatDisabled(row, col),
-                        markType: seatMarks['$row-$col'],
-                        selected: bySeat['$row-$col'] != null &&
-                            selectedStudentIds
-                                .contains(bySeat['$row-$col']!.student.id),
-                        onTap: () => onSeatTap(row, col),
-                      ),
+                      child: Builder(builder: (context) {
+                        final key = seatKey(SeatPosition(row: row, col: col));
+                        final assignment = bySeat[key];
+                        return _SeatCell(
+                          assignment: assignment,
+                          fixedSeatLabel: fixedSeatLabels[key],
+                          disabled: isSeatDisabled(row, col),
+                          markType: seatMarks[key],
+                          selected: assignment != null &&
+                              selectedStudentIds
+                                  .contains(assignment.student.id),
+                          onTap: () => onSeatTap(row, col),
+                        );
+                      }),
                     ),
                   ),
               ],

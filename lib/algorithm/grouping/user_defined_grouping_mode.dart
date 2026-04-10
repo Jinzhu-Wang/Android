@@ -1,5 +1,6 @@
 import '../../models/student_models.dart';
 import '../core/arrange_models.dart';
+import '../core/seat_utils.dart';
 import 'grouping_mode.dart';
 
 class UserDefinedGroupingMode extends GroupingMode {
@@ -17,26 +18,26 @@ class UserDefinedGroupingMode extends GroupingMode {
       ];
     }
 
-    final seatKeys = seats.map((seat) => '${seat.row}-${seat.col}').toSet();
+    final seatKeys = seats.map(seatKey).toSet();
     final groups = <SeatGroup>[];
     final assignedSeatKeys = <String>{};
 
     for (final group in config.userDefinedGroups) {
       final validSeats = group.seats.where((seat) {
-        final key = '${seat.row}-${seat.col}';
+        final key = seatKey(seat);
         return seatKeys.contains(key) && !assignedSeatKeys.contains(key);
       }).toList();
       if (validSeats.isEmpty) {
         continue;
       }
       assignedSeatKeys.addAll(
-        validSeats.map((seat) => '${seat.row}-${seat.col}'),
+        validSeats.map(seatKey),
       );
       groups.add(SeatGroup(groupId: group.groupId, seats: validSeats));
     }
 
     final remainingSeats = seats.where((seat) {
-      final key = '${seat.row}-${seat.col}';
+      final key = seatKey(seat);
       return !assignedSeatKeys.contains(key);
     }).toList();
     if (remainingSeats.isNotEmpty) {

@@ -113,9 +113,7 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Row(
                             children: [
-                              for (var col = 0;
-                                  col < widget.layout.cols;
-                                  col++)
+                              for (var col = 0; col < widget.layout.cols; col++)
                                 Expanded(
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -123,7 +121,9 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
                                     ),
                                     child: Builder(
                                       builder: (context) {
-                                        final key = '$row-$col';
+                                        final key = seatKey(
+                                          SeatPosition(row: row, col: col),
+                                        );
                                         final disabled =
                                             _isSeatDisabled(row, col);
                                         final groupId = seatToGroup[key];
@@ -154,10 +154,9 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
                                                       ? const Color(0xFFFFF8E1)
                                                       : _groupColor(groupId),
                                               border: Border.all(
-                                                color:
-                                                    activeGroupId == groupId
-                                                        ? Colors.black54
-                                                        : Colors.black12,
+                                                color: activeGroupId == groupId
+                                                    ? Colors.black54
+                                                    : Colors.black12,
                                               ),
                                               borderRadius:
                                                   BorderRadius.circular(8),
@@ -270,8 +269,12 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
     for (var col = 0; col < widget.layout.cols - 1; col++) {
       final hasAnyDesk = List.generate(widget.layout.rows, (row) => row).any(
         (row) =>
-            !disabledKeys.contains('$row-$col') &&
-            !disabledKeys.contains('$row-${col + 1}'),
+            !disabledKeys.contains(
+              seatKey(SeatPosition(row: row, col: col)),
+            ) &&
+            !disabledKeys.contains(
+              seatKey(SeatPosition(row: row, col: col + 1)),
+            ),
       );
       if (!hasAnyDesk) {
         continue;
@@ -286,7 +289,9 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
       final deskRows = <int>[];
       for (var row = 0; row < widget.layout.rows; row++) {
         final hasFullDesk = pair.every(
-          (col) => !disabledKeys.contains('$row-$col'),
+          (col) => !disabledKeys.contains(
+            seatKey(SeatPosition(row: row, col: col)),
+          ),
         );
         if (hasFullDesk) {
           deskRows.add(row);
