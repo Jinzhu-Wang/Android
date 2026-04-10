@@ -10,8 +10,7 @@ import 'package:screenshot/screenshot.dart';
 import '../algorithm/seat_arranger.dart';
 import '../models/student_models.dart';
 import '../services/excel_import_service.dart';
-
-enum _SeatMarkType { fixed, special, warning }
+import 'widgets/seat_grid_widgets.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -942,15 +941,15 @@ class _HomePageState extends State<HomePage> {
     return messages;
   }
 
-  Map<String, _SeatMarkType> _buildSeatMarkMap(RuleCheckResult ruleCheck) {
-    final marks = <String, _SeatMarkType>{};
+  Map<String, SeatMarkType> _buildSeatMarkMap(RuleCheckResult ruleCheck) {
+    final marks = <String, SeatMarkType>{};
     for (final key in _fixedSeatStudentMap.keys) {
-      marks[key] = _SeatMarkType.fixed;
+      marks[key] = SeatMarkType.fixed;
     }
     for (final status in ruleCheck.pairConstraintStatuses) {
       if (status.studentASeat == null || status.studentBSeat == null) continue;
       final markType =
-          status.isSatisfied ? _SeatMarkType.special : _SeatMarkType.warning;
+          status.isSatisfied ? SeatMarkType.special : SeatMarkType.warning;
       marks['${status.studentASeat!.row}-${status.studentASeat!.col}'] =
           markType;
       marks['${status.studentBSeat!.row}-${status.studentBSeat!.col}'] =
@@ -1126,13 +1125,13 @@ class _HomePageState extends State<HomePage> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _DiagnosticChip(label: '已排座', value: '${_assignments.length}'),
-                _DiagnosticChip(label: '同桌', value: '${deskMates.length} 对'),
-                _DiagnosticChip(
+                DiagnosticChip(label: '已排座', value: '${_assignments.length}'),
+                DiagnosticChip(label: '同桌', value: '${deskMates.length} 对'),
+                DiagnosticChip(
                     label: '无同桌', value: '${singleStudents.length} 人'),
-                _DiagnosticChip(label: '名次阈值', value: '$_rankGapThreshold'),
-                _DiagnosticChip(label: '最大差距', value: '$maxRankGap'),
-                _DiagnosticChip(
+                DiagnosticChip(label: '名次阈值', value: '$_rankGapThreshold'),
+                DiagnosticChip(label: '最大差距', value: '$maxRankGap'),
+                DiagnosticChip(
                   label: '规则',
                   value: unmet.isEmpty ? '全部满足' : '${unmet.length} 项提醒',
                 ),
@@ -1141,7 +1140,7 @@ class _HomePageState extends State<HomePage> {
           ),
           if (singleStudents.isNotEmpty) ...[
             const SizedBox(height: 12),
-            _DiagnosticSection(
+            DiagnosticSection(
               title: '无同桌座位',
               children: [
                 Text(
@@ -1155,7 +1154,7 @@ class _HomePageState extends State<HomePage> {
           ],
           if (deskMates.isNotEmpty) ...[
             const SizedBox(height: 12),
-            _DiagnosticSection(
+            DiagnosticSection(
               title: '名次差最大的同桌',
               children: [
                 for (final diagnostic in deskMates.take(5))
@@ -1171,7 +1170,7 @@ class _HomePageState extends State<HomePage> {
           ],
           if (groupDiagnostics.isNotEmpty) ...[
             const SizedBox(height: 12),
-            _DiagnosticSection(
+            DiagnosticSection(
               title: '小组概览',
               children: [
                 for (final group in groupDiagnostics)
@@ -1185,7 +1184,7 @@ class _HomePageState extends State<HomePage> {
           ],
           if (unmet.isNotEmpty) ...[
             const SizedBox(height: 12),
-            _DiagnosticSection(
+            DiagnosticSection(
               title: '规则提醒',
               children: [for (final message in unmet) Text(message)],
             ),
@@ -1865,7 +1864,7 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 12),
                         Screenshot(
                           controller: _screenshotController,
-                          child: _SeatGrid(
+                          child: SeatGrid(
                             assignments: _assignments,
                             fixedSeatLabels: fixedSeatLabels,
                             layout: _layout,
@@ -1885,13 +1884,13 @@ class _HomePageState extends State<HomePage> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            _LegendBox(color: Color(0xFFFFF8E1), label: '可用座位'),
-                            _LegendBox(color: Color(0xFFFFE082), label: '固定座位'),
-                            _LegendBox(color: Color(0xFFE8F5E9), label: '特殊约束'),
-                            _LegendBox(color: Color(0xFFFFE0E0), label: '规则冲突'),
-                            _LegendBox(
+                            LegendBox(color: Color(0xFFFFF8E1), label: '可用座位'),
+                            LegendBox(color: Color(0xFFFFE082), label: '固定座位'),
+                            LegendBox(color: Color(0xFFE8F5E9), label: '特殊约束'),
+                            LegendBox(color: Color(0xFFFFE0E0), label: '规则冲突'),
+                            LegendBox(
                                 color: Color(0xFFE0E0E0), label: '不可用座位'),
-                            _LegendBox(color: Color(0xFFBBDEFB), label: '当前选中'),
+                            LegendBox(color: Color(0xFFBBDEFB), label: '当前选中'),
                           ],
                         ),
                       ],
@@ -1903,76 +1902,6 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LegendBox extends StatelessWidget {
-  const _LegendBox({required this.color, required this.label});
-  final Color color;
-  final String label;
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(
-            color: color,
-            border: Border.all(color: Colors.black12),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(label),
-      ],
-    );
-  }
-}
-
-class _DiagnosticChip extends StatelessWidget {
-  const _DiagnosticChip({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Chip(
-      label: Text('$label：$value'),
-      visualDensity: VisualDensity.compact,
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: Colors.black12),
-    );
-  }
-}
-
-class _DiagnosticSection extends StatelessWidget {
-  const _DiagnosticSection({
-    required this.title,
-    required this.children,
-  });
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          ...children,
         ],
       ),
     );
@@ -2001,111 +1930,4 @@ class _GroupDiagnostic {
   final String label;
   final List<Student> students;
   final double? averageRank;
-}
-
-class _SeatGrid extends StatelessWidget {
-  const _SeatGrid({
-    required this.assignments,
-    required this.fixedSeatLabels,
-    required this.layout,
-    required this.isSeatDisabled,
-    required this.onSeatTap,
-    required this.seatMarks,
-    required this.selectedStudentIds,
-  });
-
-  final List<SeatingAssignment> assignments;
-  final Map<String, String> fixedSeatLabels;
-  final ClassroomLayout layout;
-  final bool Function(int row, int col) isSeatDisabled;
-  final void Function(int row, int col) onSeatTap;
-  final Map<String, _SeatMarkType> seatMarks;
-  final Set<String> selectedStudentIds;
-
-  @override
-  Widget build(BuildContext context) {
-    final bySeat = <String, SeatingAssignment>{
-      for (final assignment in assignments)
-        '${assignment.seat.row}-${assignment.seat.col}': assignment,
-    };
-    return Column(
-      children: [
-        for (var row = 0; row < layout.rows; row++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                for (var col = 0; col < layout.cols; col++)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: _SeatCell(
-                        assignment: bySeat['$row-$col'],
-                        fixedSeatLabel: fixedSeatLabels['$row-$col'],
-                        disabled: isSeatDisabled(row, col),
-                        markType: seatMarks['$row-$col'],
-                        selected: bySeat['$row-$col'] != null &&
-                            selectedStudentIds
-                                .contains(bySeat['$row-$col']!.student.id),
-                        onTap: () => onSeatTap(row, col),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _SeatCell extends StatelessWidget {
-  const _SeatCell(
-      {required this.assignment,
-      required this.fixedSeatLabel,
-      required this.disabled,
-      required this.markType,
-      required this.selected,
-      required this.onTap});
-  final SeatingAssignment? assignment;
-  final String? fixedSeatLabel;
-  final bool disabled;
-  final _SeatMarkType? markType;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    Color background = const Color(0xFFFFF8E1);
-    if (disabled) {
-      background = const Color(0xFFE0E0E0);
-    } else if (selected) {
-      background = const Color(0xFFBBDEFB);
-    } else if (markType == _SeatMarkType.warning) {
-      background = const Color(0xFFFFE0E0);
-    } else if (markType == _SeatMarkType.special) {
-      background = const Color(0xFFE8F5E9);
-    } else if (markType == _SeatMarkType.fixed) {
-      background = const Color(0xFFFFE082);
-    }
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 64),
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: background,
-          border: Border.all(color: Colors.black12),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Center(
-          child: Text(
-            disabled ? '' : (assignment?.student.name ?? fixedSeatLabel ?? ''),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ),
-    );
-  }
 }
