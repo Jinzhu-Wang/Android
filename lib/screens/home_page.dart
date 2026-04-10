@@ -38,13 +38,16 @@ class _HomePageState extends State<HomePage> {
   String? _swapFirstStudentId;
   String? _swapSecondStudentId;
   List<SeatingAssignment>? _lastSwapAssignments;
+  final TextEditingController _rankGapController = TextEditingController(
+    text: '15',
+  );
 
   final Map<String, String> _fixedSeatStudentMap = <String, String>{};
   final List<StudentPairConstraint> _pairConstraints =
       <StudentPairConstraint>[];
   GroupingModeType _groupingMode = GroupingModeType.noGrouping;
   PairingStrategyType _pairingStrategy = PairingStrategyType.leaderHelper;
-  double _scoreGapThreshold = 80;
+  int _rankGapThreshold = 15;
 
   bool get _canArrangeSeats {
     return !_loading &&
@@ -80,7 +83,8 @@ class _HomePageState extends State<HomePage> {
       _pairConstraints.clear();
       _groupingMode = GroupingModeType.noGrouping;
       _pairingStrategy = PairingStrategyType.leaderHelper;
-      _scoreGapThreshold = 80;
+      _rankGapThreshold = 15;
+      _rankGapController.text = '15';
     });
   }
 
@@ -110,7 +114,8 @@ class _HomePageState extends State<HomePage> {
         _pairConstraints.clear();
         _groupingMode = GroupingModeType.noGrouping;
         _pairingStrategy = PairingStrategyType.leaderHelper;
-        _scoreGapThreshold = 80;
+        _rankGapThreshold = 15;
+        _rankGapController.text = '15';
       });
       _showSnackBar(
         students.isEmpty
@@ -222,7 +227,7 @@ class _HomePageState extends State<HomePage> {
     final config = ArrangeConfig(
       groupingMode: _groupingMode,
       pairingStrategy: _pairingStrategy,
-      scoreGapThreshold: _scoreGapThreshold,
+      rankGapThreshold: _rankGapThreshold,
     );
 
     final assignments = _arranger.arrange(
@@ -873,6 +878,60 @@ class _HomePageState extends State<HomePage> {
   }
 
   @override
+  void dispose() {
+    _rankGapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _showStudentListDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('学生列表'),
+        content: SizedBox(
+          width: 520,
+          height: 420,
+          child: _students.isEmpty
+              ? const Center(child: Text('暂未导入学生数据。'))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '姓名 / 排名 / 总分 / 语文 / 数学 / 外语',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: _students.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final student = _students[index];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(_studentSummary(student)),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ruleCheck = _currentRuleCheck();
     final seatMarks = _buildSeatMarkMap(ruleCheck);
@@ -981,25 +1040,22 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '排座方案',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
+                        const Text('排座方案',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 10),
                         Wrap(
                           spacing: 12,
                           runSpacing: 12,
                           children: [
                             SizedBox(
-                              width: 240,
+                              width: 220,
                               child: DropdownButtonFormField<GroupingModeType>(
                                 initialValue: _groupingMode,
                                 decoration: const InputDecoration(
                                   labelText: '分组模式',
                                   border: OutlineInputBorder(),
+                                  isDense: true,
                                 ),
                                 items: GroupingModeType.values
                                     .map(
@@ -1016,13 +1072,14 @@ class _HomePageState extends State<HomePage> {
                               ),
                             ),
                             SizedBox(
-                              width: 240,
+                              width: 220,
                               child:
                                   DropdownButtonFormField<PairingStrategyType>(
                                 initialValue: _pairingStrategy,
                                 decoration: const InputDecoration(
                                   labelText: '搭配策略',
                                   border: OutlineInputBorder(),
+                                  isDense: true,
                                 ),
                                 items: PairingStrategyType.values
                                     .map(
@@ -1039,24 +1096,30 @@ class _HomePageState extends State<HomePage> {
                                 },
                               ),
                             ),
+                            SizedBox(
+                              width: 140,
+                              child: TextField(
+                                controller: _rankGapController,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: '名次差阈值',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                onChanged: (value) {
+                                  final parsed = int.tryParse(value.trim());
+                                  if (parsed == null || parsed <= 0) return;
+                                  setState(() => _rankGapThreshold = parsed);
+                                },
+                              ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        Text('同桌分差阈值：${_scoreGapThreshold.round()}'),
-                        Slider(
-                          value: _scoreGapThreshold,
-                          min: 10,
-                          max: 200,
-                          divisions: 19,
-                          label: _scoreGapThreshold.round().toString(),
-                          onChanged: (value) {
-                            setState(() => _scoreGapThreshold = value);
-                          },
-                        ),
+                        const SizedBox(height: 8),
                         Text(
                           _groupingMode == GroupingModeType.userDefinedGroup
                               ? '当前已选“使用自定义分组”，但分组编辑界面还未接入；点击自动排座时会提示先切换为不分组。'
-                              : '当前将按全班整体排座，再结合所选搭配策略和约束条件进行优化。',
+                              : '当前按名次差控制同桌差距，再结合所选搭配策略和约束条件进行优化。',
                           style: const TextStyle(
                             fontSize: 12,
                             color: Colors.black54,
@@ -1094,43 +1157,20 @@ class _HomePageState extends State<HomePage> {
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        const Text('学生列表',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 8),
-                        if (_students.isEmpty)
-                          const Text('暂未导入学生数据。')
-                        else ...[
-                          const DefaultTextStyle(
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.black54),
-                            child: Padding(
-                              padding: EdgeInsets.only(bottom: 8),
-                              child: Text('姓名 / 排名 / 总分 / 语文 / 数学 / 外语'),
-                            ),
+                        const Expanded(
+                          child: Text(
+                            '学生列表已折叠，点击右侧按钮查看详细成绩信息。',
+                            style: TextStyle(color: Colors.black54),
                           ),
-                          SizedBox(
-                            height: 156,
-                            child: ListView.separated(
-                              itemCount: _students.length,
-                              separatorBuilder: (_, __) =>
-                                  const Divider(height: 1),
-                              itemBuilder: (context, index) {
-                                final student = _students[index];
-                                return Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
-                                  child: Text(_studentSummary(student)),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
+                        ),
+                        const SizedBox(width: 12),
+                        OutlinedButton.icon(
+                          onPressed: _showStudentListDialog,
+                          icon: const Icon(Icons.list_alt_outlined),
+                          label: const Text('查看学生列表'),
+                        ),
                       ],
                     ),
                   ),

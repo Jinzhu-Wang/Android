@@ -283,6 +283,7 @@ class SeatArranger {
       result.add(
         StudentProfile(
           student: student,
+          rankValue: student.rank ?? index + 1,
           totalScore: _totalScore(student),
           chineseScore: chineseScore,
           mathScore: mathScore,

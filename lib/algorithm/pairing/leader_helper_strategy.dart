@@ -55,7 +55,7 @@ class LeaderHelperStrategy extends PairingStrategy {
       final seatAssignments = _assignGroupStudents(
         students: bucket,
         seats: group.seats,
-        scoreGapThreshold: config.scoreGapThreshold,
+        rankGapThreshold: config.rankGapThreshold,
       );
       assignments.addAll(seatAssignments);
     }
@@ -111,7 +111,7 @@ class LeaderHelperStrategy extends PairingStrategy {
   List<SeatingAssignment> _assignGroupStudents({
     required List<StudentProfile> students,
     required List<SeatPosition> seats,
-    required double scoreGapThreshold,
+    required int rankGapThreshold,
   }) {
     final result = <SeatingAssignment>[];
     final availableSeats = seats.toList()
@@ -129,7 +129,7 @@ class LeaderHelperStrategy extends PairingStrategy {
 
     for (final seatPair in deskPairs) {
       final pair =
-          _pickPair(remainingStudents, scoreGapThreshold, pairedStudentIds);
+          _pickPair(remainingStudents, rankGapThreshold, pairedStudentIds);
       if (pair == null) {
         break;
       }
@@ -169,7 +169,7 @@ class LeaderHelperStrategy extends PairingStrategy {
 
   (StudentProfile, StudentProfile)? _pickPair(
     List<StudentProfile> students,
-    double scoreGapThreshold,
+    int rankGapThreshold,
     Set<String> excludedIds,
   ) {
     final available = students
@@ -180,11 +180,11 @@ class LeaderHelperStrategy extends PairingStrategy {
     }
     final leader = available.first;
     StudentProfile? bestMate;
-    var bestPenalty = double.infinity;
+    var bestPenalty = 1 << 30;
     for (var index = available.length - 1; index >= 1; index--) {
       final candidate = available[index];
-      final gap = (leader.totalScore - candidate.totalScore).abs();
-      final overThreshold = gap > scoreGapThreshold;
+      final gap = (leader.rankValue - candidate.rankValue).abs();
+      final overThreshold = gap > rankGapThreshold;
       final penalty = overThreshold ? gap + 100000 : gap;
       if (penalty < bestPenalty) {
         bestPenalty = penalty;

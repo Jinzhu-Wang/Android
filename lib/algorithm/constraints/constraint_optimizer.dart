@@ -32,15 +32,23 @@ class ScoreGapOptimizer extends ConstraintOptimizer {
   ArrangeDraft optimize(ArrangeDraft draft) {
     final assignments = draft.assignments.toList();
     final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
+    final rankMap = _rankMap(assignments);
     final deskPairs = _deskMateAssignmentPairs(assignments);
     for (final pair in deskPairs) {
-      final gap =
-          (_totalScore(pair.$1.student) - _totalScore(pair.$2.student)).abs();
-      if (gap <= draft.config.scoreGapThreshold) {
+      final gap = (_rankValue(pair.$1.student, rankMap) -
+              _rankValue(pair.$2.student, rankMap))
+          .abs();
+      if (gap <= draft.config.rankGapThreshold) {
         continue;
       }
-      _tryReduceGap(assignments, pair.$1, pair.$2, lockedSeatKeys,
-          draft.config.scoreGapThreshold);
+      _tryReduceGap(
+        assignments,
+        pair.$1,
+        pair.$2,
+        lockedSeatKeys,
+        draft.config.rankGapThreshold,
+        rankMap,
+      );
     }
     return draft.copyWith(assignments: assignments);
   }
@@ -50,9 +58,11 @@ class ScoreGapOptimizer extends ConstraintOptimizer {
     SeatingAssignment first,
     SeatingAssignment second,
     Set<String> lockedSeatKeys,
-    double threshold,
+    int threshold,
+    Map<String, int> rankMap,
   ) {
-    final high = _totalScore(first.student) >= _totalScore(second.student)
+    final high = _rankValue(first.student, rankMap) <=
+            _rankValue(second.student, rankMap)
         ? first
         : second;
     final low = identical(high, first) ? second : first;
@@ -64,10 +74,13 @@ class ScoreGapOptimizer extends ConstraintOptimizer {
           lockedSeatKeys.contains(seatKey)) {
         continue;
       }
-      final candidateGap =
-          (_totalScore(candidate.student) - _totalScore(low.student)).abs();
+      final candidateGap = (_rankValue(candidate.student, rankMap) -
+              _rankValue(low.student, rankMap))
+          .abs();
       if (candidateGap >=
-              (_totalScore(high.student) - _totalScore(low.student)).abs() ||
+              (_rankValue(high.student, rankMap) -
+                      _rankValue(low.student, rankMap))
+                  .abs() ||
           candidateGap > threshold) {
         continue;
       }
@@ -290,6 +303,26 @@ double _totalScore(Student student) {
     return 1000 - student.rank!.toDouble();
   }
   return student.scores.fold<double>(0, (sum, score) => sum + score.score);
+}
+
+Map<String, int> _rankMap(List<SeatingAssignment> assignments) {
+  final sorted = assignments.toList()
+    ..sort((a, b) {
+      final rankA = a.student.rank ?? 1 << 20;
+      final rankB = b.student.rank ?? 1 << 20;
+      if (rankA != rankB) {
+        return rankA.compareTo(rankB);
+      }
+      return _totalScore(b.student).compareTo(_totalScore(a.student));
+    });
+  return {
+    for (var index = 0; index < sorted.length; index++)
+      sorted[index].student.id: sorted[index].student.rank ?? index + 1,
+  };
+}
+
+int _rankValue(Student student, Map<String, int> rankMap) {
+  return student.rank ?? rankMap[student.id] ?? (1 << 20);
 }
 
 enum _SeatRelation { deskMate, frontBack, other }

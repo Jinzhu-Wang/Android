@@ -23,19 +23,20 @@ class ArrangeConfig {
   const ArrangeConfig({
     this.groupingMode = GroupingModeType.noGrouping,
     this.pairingStrategy = PairingStrategyType.leaderHelper,
-    this.scoreGapThreshold = 80,
+    this.rankGapThreshold = 15,
     this.userDefinedGroups = const [],
   });
 
   final GroupingModeType groupingMode;
   final PairingStrategyType pairingStrategy;
-  final double scoreGapThreshold;
+  final int rankGapThreshold;
   final List<SeatGroup> userDefinedGroups;
 }
 
 class StudentProfile {
   const StudentProfile({
     required this.student,
+    required this.rankValue,
     required this.totalScore,
     required this.chineseScore,
     required this.mathScore,
@@ -46,6 +47,7 @@ class StudentProfile {
   });
 
   final Student student;
+  final int rankValue;
   final double totalScore;
   final double chineseScore;
   final double mathScore;

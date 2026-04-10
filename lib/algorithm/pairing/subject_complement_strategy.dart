@@ -49,7 +49,7 @@ class SubjectComplementStrategy extends PairingStrategy {
         _assignGroupStudents(
           students: groupStudents,
           seats: group.seats,
-          scoreGapThreshold: config.scoreGapThreshold,
+          rankGapThreshold: config.rankGapThreshold,
         ),
       );
     }
@@ -97,7 +97,7 @@ class SubjectComplementStrategy extends PairingStrategy {
   List<SeatingAssignment> _assignGroupStudents({
     required List<StudentProfile> students,
     required List<SeatPosition> seats,
-    required double scoreGapThreshold,
+    required int rankGapThreshold,
   }) {
     final result = <SeatingAssignment>[];
     final sortedSeats = seats.toList()
@@ -114,7 +114,7 @@ class SubjectComplementStrategy extends PairingStrategy {
 
     for (final seatPair in seatPairs) {
       final pair =
-          _pickComplementPair(availableStudents, scoreGapThreshold, usedIds);
+          _pickComplementPair(availableStudents, rankGapThreshold, usedIds);
       if (pair == null) {
         break;
       }
@@ -149,7 +149,7 @@ class SubjectComplementStrategy extends PairingStrategy {
 
   (StudentProfile, StudentProfile)? _pickComplementPair(
     List<StudentProfile> students,
-    double scoreGapThreshold,
+    int rankGapThreshold,
     Set<String> excludedIds,
   ) {
     final available = students
@@ -165,12 +165,12 @@ class SubjectComplementStrategy extends PairingStrategy {
       for (var j = i + 1; j < available.length; j++) {
         final first = available[i];
         final second = available[j];
-        final gap = (first.totalScore - second.totalScore).abs();
+        final gap = (first.rankValue - second.rankValue).abs();
         var score = 0;
-        if (gap <= scoreGapThreshold) {
+        if (gap <= rankGapThreshold) {
           score += 500;
         } else {
-          score -= gap.round();
+          score -= gap;
         }
         if (first.strongestSubject == second.weakestSubject) {
           score += 1000;
