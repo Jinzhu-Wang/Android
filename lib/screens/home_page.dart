@@ -6,6 +6,7 @@ import '../algorithm/seat_arranger.dart';
 import '../models/student_models.dart';
 import '../services/excel_import_service.dart';
 import '../services/seat_export_service.dart';
+import 'widgets/add_constraint_dialog.dart';
 import 'widgets/arrange_config_dialog.dart';
 import 'widgets/group_editor_dialog.dart';
 import 'widgets/seat_grid_widgets.dart';
@@ -488,88 +489,30 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('至少需要两名学生才能添加特殊约束。');
       return;
     }
-    String? studentAId = _students.first.id;
-    String? studentBId = _students[1].id;
-    PairConstraintType type = PairConstraintType.mustDeskMate;
 
-    final confirmed = await showDialog<bool>(
+    final constraint = await showDialog<StudentPairConstraint>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setInnerState) => AlertDialog(
-          title: const Text('添加特殊约束'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: studentAId,
-                decoration: const InputDecoration(labelText: '学生甲'),
-                items: _students
-                    .map((student) => DropdownMenuItem<String>(
-                        value: student.id, child: Text(student.name)))
-                    .toList(),
-                onChanged: (value) => setInnerState(() => studentAId = value),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: studentBId,
-                decoration: const InputDecoration(labelText: '学生乙'),
-                items: _students
-                    .map((student) => DropdownMenuItem<String>(
-                        value: student.id, child: Text(student.name)))
-                    .toList(),
-                onChanged: (value) => setInnerState(() => studentBId = value),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<PairConstraintType>(
-                initialValue: type,
-                decoration: const InputDecoration(labelText: '约束类型'),
-                items: PairConstraintType.values
-                    .map(
-                      (value) => DropdownMenuItem(
-                        value: value,
-                        child: Text(_constraintTypeLabel(value)),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setInnerState(() => type = value);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('添加'),
-            ),
-          ],
-        ),
-      ),
+      builder: (context) => AddConstraintDialog(students: _students),
     );
 
-    if (confirmed != true || studentAId == null || studentBId == null) return;
-    if (studentAId == studentBId) {
+    if (constraint == null) return;
+    if (constraint.studentAId == constraint.studentBId) {
       _showSnackBar('特殊约束必须选择两名不同的学生。');
       return;
     }
-    final exists = _pairConstraints.any((constraint) {
-      final samePair = (constraint.studentAId == studentAId &&
-              constraint.studentBId == studentBId) ||
-          (constraint.studentAId == studentBId &&
-              constraint.studentBId == studentAId);
-      return samePair && constraint.type == type;
+    final exists = _pairConstraints.any((existing) {
+      final samePair = (existing.studentAId == constraint.studentAId &&
+              existing.studentBId == constraint.studentBId) ||
+          (existing.studentAId == constraint.studentBId &&
+              existing.studentBId == constraint.studentAId);
+      return samePair && existing.type == constraint.type;
     });
     if (exists) {
       _showSnackBar('该特殊约束已存在。');
       return;
     }
     setState(() {
-      _pairConstraints.add(StudentPairConstraint(
-          type: type, studentAId: studentAId!, studentBId: studentBId!));
+      _pairConstraints.add(constraint);
     });
   }
 
