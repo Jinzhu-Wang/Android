@@ -122,8 +122,8 @@ class SeatArranger {
 
     final optimizers = <ConstraintOptimizer>[
       const FixedSeatOptimizer(),
-      const ScoreGapOptimizer(),
       const GroupBalanceOptimizer(),
+      const ScoreGapOptimizer(),
       const SpecialRuleOptimizer(),
     ];
     for (final optimizer in optimizers) {

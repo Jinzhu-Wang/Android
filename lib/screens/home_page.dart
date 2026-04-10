@@ -45,6 +45,7 @@ class _HomePageState extends State<HomePage> {
   final Map<String, String> _fixedSeatStudentMap = <String, String>{};
   final List<StudentPairConstraint> _pairConstraints =
       <StudentPairConstraint>[];
+  List<SeatGroup> _userDefinedGroups = <SeatGroup>[];
   GroupingModeType _groupingMode = GroupingModeType.noGrouping;
   PairingStrategyType _pairingStrategy = PairingStrategyType.leaderHelper;
   int _rankGapThreshold = 15;
@@ -81,6 +82,7 @@ class _HomePageState extends State<HomePage> {
       _lastSwapAssignments = null;
       _fixedSeatStudentMap.clear();
       _pairConstraints.clear();
+      _userDefinedGroups = <SeatGroup>[];
       _groupingMode = GroupingModeType.noGrouping;
       _pairingStrategy = PairingStrategyType.leaderHelper;
       _rankGapThreshold = 15;
@@ -112,6 +114,7 @@ class _HomePageState extends State<HomePage> {
         _lastSwapAssignments = null;
         _fixedSeatStudentMap.clear();
         _pairConstraints.clear();
+        _userDefinedGroups = <SeatGroup>[];
         _groupingMode = GroupingModeType.noGrouping;
         _pairingStrategy = PairingStrategyType.leaderHelper;
         _rankGapThreshold = 15;
@@ -188,6 +191,12 @@ class _HomePageState extends State<HomePage> {
           cols: cols,
           disabledSeats: filteredDisabled,
         );
+        _userDefinedGroups = _filterGroupsForLayout(
+          _userDefinedGroups,
+          rows,
+          cols,
+          filteredDisabled,
+        );
         _layoutConfigured = true;
         _editingLayout = true;
         _editingFixedSeats = false;
@@ -219,8 +228,9 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('可用座位不足：当前有 ${_students.length} 名学生，仅有 $available 个可用座位。');
       return;
     }
-    if (_groupingMode == GroupingModeType.userDefinedGroup) {
-      _showSnackBar('自定义分组的座位编辑界面还未接入，当前请先使用“不分组”模式。');
+    if (_groupingMode == GroupingModeType.userDefinedGroup &&
+        _userDefinedGroups.isEmpty) {
+      _showSnackBar('请先在排座方案中编辑自定义分组。');
       return;
     }
 
@@ -228,6 +238,7 @@ class _HomePageState extends State<HomePage> {
       groupingMode: _groupingMode,
       pairingStrategy: _pairingStrategy,
       rankGapThreshold: _rankGapThreshold,
+      userDefinedGroups: _userDefinedGroups,
     );
 
     final assignments = _arranger.arrange(
@@ -715,6 +726,11 @@ class _HomePageState extends State<HomePage> {
     } else {
       nextDisabled.add(SeatPosition(row: row, col: col));
       _fixedSeatStudentMap.remove('$row-$col');
+      _userDefinedGroups = _removeSeatFromGroups(
+        _userDefinedGroups,
+        row,
+        col,
+      );
       _assignments = _assignments
           .where((a) => a.seat.row != row || a.seat.col != col)
           .toList();
@@ -778,6 +794,114 @@ class _HomePageState extends State<HomePage> {
       PairingStrategyType.leaderHelper => '优生带差生',
       PairingStrategyType.subjectComplement => '优势学科互补',
     };
+  }
+
+  String _groupingSummary([GroupingModeType? mode]) {
+    if ((mode ?? _groupingMode) == GroupingModeType.noGrouping) {
+      return '不分组';
+    }
+    final seatCount = _userDefinedGroups.fold<int>(
+      0,
+      (sum, group) => sum + group.seats.length,
+    );
+    return _userDefinedGroups.isEmpty
+        ? '自定义分组：未设置'
+        : '自定义分组：${_userDefinedGroups.length} 组，$seatCount 个座位';
+  }
+
+  List<SeatGroup> _filterGroupsForLayout(
+    List<SeatGroup> groups,
+    int rows,
+    int cols,
+    List<SeatPosition> disabledSeats,
+  ) {
+    final disabledKeys = disabledSeats.map(_seatKey).toSet();
+    final usedSeatKeys = <String>{};
+    final result = <SeatGroup>[];
+    for (final group in groups) {
+      final seats = <SeatPosition>[];
+      for (final seat in group.seats) {
+        final key = _seatKey(seat);
+        if (seat.row < 0 ||
+            seat.row >= rows ||
+            seat.col < 0 ||
+            seat.col >= cols ||
+            disabledKeys.contains(key) ||
+            !usedSeatKeys.add(key)) {
+          continue;
+        }
+        seats.add(seat);
+      }
+      if (seats.isNotEmpty) {
+        result.add(SeatGroup(groupId: group.groupId, seats: seats));
+      }
+    }
+    return result;
+  }
+
+  List<SeatGroup> _removeSeatFromGroups(
+    List<SeatGroup> groups,
+    int row,
+    int col,
+  ) {
+    final seatKey = '$row-$col';
+    return [
+      for (final group in groups)
+        SeatGroup(
+          groupId: group.groupId,
+          seats:
+              group.seats.where((seat) => _seatKey(seat) != seatKey).toList(),
+        ),
+    ].where((group) => group.seats.isNotEmpty).toList();
+  }
+
+  String _seatKey(SeatPosition seat) => '${seat.row}-${seat.col}';
+
+  List<SeatGroup> _buildFourSeatGroupsFromLayout(ClassroomLayout layout) {
+    final disabledKeys = layout.disabledSeats.map(_seatKey).toSet();
+    final columnPairs = <List<int>>[];
+    for (var col = 0; col < layout.cols - 1; col++) {
+      final hasAnyDesk = List.generate(layout.rows, (row) => row).any(
+        (row) =>
+            !disabledKeys.contains('$row-$col') &&
+            !disabledKeys.contains('$row-${col + 1}'),
+      );
+      if (!hasAnyDesk) {
+        continue;
+      }
+      columnPairs.add([col, col + 1]);
+      col++;
+    }
+
+    final groups = <SeatGroup>[];
+    var groupIndex = 1;
+    for (final pair in columnPairs) {
+      final deskRows = <int>[];
+      for (var row = 0; row < layout.rows; row++) {
+        final hasFullDesk = pair.every(
+          (col) => !disabledKeys.contains('$row-$col'),
+        );
+        if (hasFullDesk) {
+          deskRows.add(row);
+        }
+      }
+      for (var index = 0; index < deskRows.length; index += 2) {
+        if (index + 1 >= deskRows.length) {
+          break;
+        }
+        groups.add(
+          SeatGroup(
+            groupId: 'group-$groupIndex',
+            seats: [
+              for (final row in [deskRows[index], deskRows[index + 1]])
+                for (final col in pair) SeatPosition(row: row, col: col),
+            ],
+          ),
+        );
+        groupIndex++;
+      }
+    }
+    return groups;
   }
 
   RuleCheckResult _currentRuleCheck() {
@@ -931,6 +1055,274 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _showGroupEditorDialog() async {
+    if (!_layoutConfigured) {
+      _showSnackBar('请先完成教室布局后再编辑分组。');
+      return;
+    }
+    if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
+      _showSnackBar('请先结束当前编辑模式后再编辑分组。');
+      return;
+    }
+
+    final validGroups = _filterGroupsForLayout(
+      _userDefinedGroups,
+      _layout.rows,
+      _layout.cols,
+      _layout.disabledSeats,
+    );
+    final groupIds = validGroups.isEmpty
+        ? List.generate(4, (index) => 'group-${index + 1}')
+        : validGroups.map((group) => group.groupId).toList();
+    var activeGroupId = groupIds.first;
+    final seatToGroup = <String, String>{
+      for (final group in validGroups)
+        for (final seat in group.seats) _seatKey(seat): group.groupId,
+    };
+
+    Color groupColor(String groupId) {
+      final index = groupIds.indexOf(groupId);
+      final colors = [
+        Colors.blue.shade100,
+        Colors.green.shade100,
+        Colors.orange.shade100,
+        Colors.pink.shade100,
+        Colors.teal.shade100,
+        Colors.purple.shade100,
+        Colors.lime.shade100,
+        Colors.cyan.shade100,
+      ];
+      return colors[index % colors.length];
+    }
+
+    String nextGroupId() {
+      var index = groupIds.length + 1;
+      while (groupIds.contains('group-$index')) {
+        index++;
+      }
+      return 'group-$index';
+    }
+
+    void replaceGroups(List<SeatGroup> groups) {
+      groupIds
+        ..clear()
+        ..addAll(groups.map((group) => group.groupId));
+      seatToGroup
+        ..clear()
+        ..addEntries(
+          groups.expand(
+            (group) => group.seats.map(
+              (seat) => MapEntry(_seatKey(seat), group.groupId),
+            ),
+          ),
+        );
+      if (groupIds.isEmpty) {
+        groupIds.add('group-1');
+      }
+      activeGroupId = groupIds.first;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setInnerState) => AlertDialog(
+          title: const Text('编辑自定义分组'),
+          content: SizedBox(
+            width: 560,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 112),
+                    child: SingleChildScrollView(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (var index = 0; index < groupIds.length; index++)
+                            ChoiceChip(
+                              label: Text('第 ${index + 1} 组'),
+                              selected: activeGroupId == groupIds[index],
+                              selectedColor: groupColor(groupIds[index]),
+                              onSelected: (_) => setInnerState(
+                                () => activeGroupId = groupIds[index],
+                              ),
+                            ),
+                          ActionChip(
+                            avatar: const Icon(Icons.add, size: 18),
+                            label: const Text('新增组'),
+                            onPressed: () => setInnerState(() {
+                              final id = nextGroupId();
+                              groupIds.add(id);
+                              activeGroupId = id;
+                            }),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.auto_awesome, size: 18),
+                            label: const Text('按双人桌生成 4 人组'),
+                            onPressed: () => setInnerState(() {
+                              replaceGroups(
+                                _buildFourSeatGroupsFromLayout(_layout),
+                              );
+                            }),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.delete_outline, size: 18),
+                            label: const Text('删除当前组'),
+                            onPressed: groupIds.length <= 1
+                                ? null
+                                : () => setInnerState(() {
+                                      final removedId = activeGroupId;
+                                      groupIds.remove(removedId);
+                                      seatToGroup.removeWhere(
+                                          (_, value) => value == removedId);
+                                      activeGroupId = groupIds.first;
+                                    }),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    '点击座位可加入当前组，再次点击可移出；自动生成会识别连续双人桌，每两排合成一个 4 人组，不完整双人桌和单独座位不会强行入组。',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          for (var row = 0; row < _layout.rows; row++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  for (var col = 0; col < _layout.cols; col++)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        child: Builder(
+                                          builder: (context) {
+                                            final key = '$row-$col';
+                                            final disabled =
+                                                _isSeatDisabled(row, col);
+                                            final groupId = seatToGroup[key];
+                                            final label = groupId == null
+                                                ? ''
+                                                : '第 ${groupIds.indexOf(groupId) + 1} 组';
+                                            return InkWell(
+                                              onTap: disabled
+                                                  ? null
+                                                  : () => setInnerState(() {
+                                                        if (groupId ==
+                                                            activeGroupId) {
+                                                          seatToGroup
+                                                              .remove(key);
+                                                        } else {
+                                                          seatToGroup[key] =
+                                                              activeGroupId;
+                                                        }
+                                                      }),
+                                              child: Container(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                  minHeight: 48,
+                                                ),
+                                                alignment: Alignment.center,
+                                                decoration: BoxDecoration(
+                                                  color: disabled
+                                                      ? const Color(0xFFE0E0E0)
+                                                      : groupId == null
+                                                          ? const Color(
+                                                              0xFFFFF8E1)
+                                                          : groupColor(groupId),
+                                                  border: Border.all(
+                                                    color:
+                                                        activeGroupId == groupId
+                                                            ? Colors.black54
+                                                            : Colors.black12,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  label,
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => setInnerState(seatToGroup.clear),
+              child: const Text('清空'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('保存分组'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final groups = <SeatGroup>[];
+    for (final groupId in groupIds) {
+      final seats = <SeatPosition>[];
+      for (final entry in seatToGroup.entries) {
+        if (entry.value != groupId) continue;
+        final parts = entry.key.split('-');
+        final row = int.tryParse(parts[0]);
+        final col = int.tryParse(parts[1]);
+        if (row == null || col == null) continue;
+        seats.add(SeatPosition(row: row, col: col));
+      }
+      seats.sort((a, b) {
+        final rowCompare = a.row.compareTo(b.row);
+        if (rowCompare != 0) return rowCompare;
+        return a.col.compareTo(b.col);
+      });
+      if (seats.isNotEmpty) {
+        groups.add(SeatGroup(groupId: groupId, seats: seats));
+      }
+    }
+
+    setState(() {
+      _userDefinedGroups = groups;
+    });
+  }
+
   Future<void> _showArrangeConfigDialog() async {
     var groupingMode = _groupingMode;
     var pairingStrategy = _pairingStrategy;
@@ -998,9 +1390,26 @@ class _HomePageState extends State<HomePage> {
                   ),
                   if (groupingMode == GroupingModeType.userDefinedGroup) ...[
                     const SizedBox(height: 12),
-                    const Text(
-                      '自定义分组的座位编辑界面还未接入，当前保存后自动排座会提示先切换为不分组。',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _groupingSummary(groupingMode),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await _showGroupEditorDialog();
+                            setInnerState(() {});
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('编辑分组'),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -1023,6 +1432,11 @@ class _HomePageState extends State<HomePage> {
       final parsed = int.tryParse(rankGapController.text.trim());
       if (parsed == null || parsed <= 0) {
         _showSnackBar('请输入有效的名次差阈值。');
+        return;
+      }
+      if (groupingMode == GroupingModeType.userDefinedGroup &&
+          _userDefinedGroups.isEmpty) {
+        _showSnackBar('已选择自定义分组，请先点击“编辑分组”设置座位组。');
         return;
       }
       setState(() {
@@ -1147,7 +1561,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                    '学生人数：${_students.length}    可用座位：${_availableSeatCount(_layout)}    固定座位：${_fixedSeatStudentMap.length}    特殊约束：${_pairConstraints.length}'),
+                    '学生人数：${_students.length}    可用座位：${_availableSeatCount(_layout)}    固定座位：${_fixedSeatStudentMap.length}    特殊约束：${_pairConstraints.length}    ${_groupingSummary()}'),
                 const SizedBox(height: 12),
                 if (_editingLayout)
                   const Card(

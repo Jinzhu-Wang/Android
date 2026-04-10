@@ -31,6 +31,23 @@ class LeaderHelperStrategy extends PairingStrategy {
         )
         .toList();
 
+    if (availableGroups.length > 1) {
+      assignments.addAll(
+        _assignBalancedGroups(
+          students: students,
+          groups: availableGroups,
+          rankGapThreshold: config.rankGapThreshold,
+        ),
+      );
+      return ArrangeDraft(
+        assignments: assignments,
+        groups: groups,
+        fixedSeatStudentMap: fixedSeatStudentMap,
+        pairConstraints: pairConstraints,
+        config: config,
+      );
+    }
+
     final groupBuckets = {
       for (final group in availableGroups) group.groupId: <StudentProfile>[],
     };
@@ -165,6 +182,121 @@ class LeaderHelperStrategy extends PairingStrategy {
     }
 
     return result;
+  }
+
+  List<SeatingAssignment> _assignBalancedGroups({
+    required List<StudentProfile> students,
+    required List<SeatGroup> groups,
+    required int rankGapThreshold,
+  }) {
+    final studentPairs = _buildLeaderHelperPairs(students, rankGapThreshold);
+    return _assignPairsToGroups(
+      pairs: studentPairs.$1,
+      singles: studentPairs.$2,
+      groups: groups,
+    );
+  }
+
+  (List<(StudentProfile, StudentProfile)>, List<StudentProfile>)
+      _buildLeaderHelperPairs(
+    List<StudentProfile> students,
+    int rankGapThreshold,
+  ) {
+    final remaining = students.toList()
+      ..sort((a, b) => a.rankValue.compareTo(b.rankValue));
+    final pairs = <(StudentProfile, StudentProfile)>[];
+    while (remaining.length >= 2) {
+      final leader = remaining.removeAt(0);
+      var bestIndex = -1;
+      var bestScore = -1 << 30;
+      for (var index = 0; index < remaining.length; index++) {
+        final candidate = remaining[index];
+        final gap = (leader.rankValue - candidate.rankValue).abs();
+        final score = gap <= rankGapThreshold ? 100000 + gap : -gap;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIndex = index;
+        }
+      }
+      if (bestIndex == -1) {
+        remaining.insert(0, leader);
+        break;
+      }
+      pairs.add((leader, remaining.removeAt(bestIndex)));
+    }
+    return (pairs, remaining);
+  }
+
+  List<SeatingAssignment> _assignPairsToGroups({
+    required List<(StudentProfile, StudentProfile)> pairs,
+    required List<StudentProfile> singles,
+    required List<SeatGroup> groups,
+  }) {
+    final result = <SeatingAssignment>[];
+    final pairQueue = pairs.toList()
+      ..sort((a, b) => _pairAverageRank(a).compareTo(_pairAverageRank(b)));
+    final remainingSingles = singles.toList()
+      ..sort((a, b) => a.rankValue.compareTo(b.rankValue));
+    final regularGroups = groups.where((group) => group.groupId != 'ungrouped');
+    final orderedGroups = [
+      ...regularGroups,
+      ...groups.where((group) => group.groupId == 'ungrouped')
+    ];
+
+    StudentProfile? nextLooseStudent() {
+      if (remainingSingles.isNotEmpty) {
+        return remainingSingles.removeAt(0);
+      }
+      if (pairQueue.isEmpty) {
+        return null;
+      }
+      final pair = pairQueue.removeAt(0);
+      remainingSingles.add(pair.$2);
+      return pair.$1;
+    }
+
+    for (final group in orderedGroups) {
+      final seats = group.seats.toList()
+        ..sort((a, b) {
+          final rowCompare = a.row.compareTo(b.row);
+          if (rowCompare != 0) return rowCompare;
+          return a.col.compareTo(b.col);
+        });
+      final deskPairs = _deskMateSeatPairs(seats);
+      final usedSeatKeys = <String>{};
+
+      for (var index = 0;
+          index < deskPairs.length && pairQueue.isNotEmpty;
+          index++) {
+        final pair =
+            index.isEven ? pairQueue.removeAt(0) : pairQueue.removeLast();
+        final seatPair = deskPairs[index];
+        result.add(
+          SeatingAssignment(seat: seatPair.$1, student: pair.$1.student),
+        );
+        result.add(
+          SeatingAssignment(seat: seatPair.$2, student: pair.$2.student),
+        );
+        usedSeatKeys.add('${seatPair.$1.row}-${seatPair.$1.col}');
+        usedSeatKeys.add('${seatPair.$2.row}-${seatPair.$2.col}');
+      }
+
+      final looseSeats = seats.where(
+        (seat) => !usedSeatKeys.contains('${seat.row}-${seat.col}'),
+      );
+      for (final seat in looseSeats) {
+        final student = nextLooseStudent();
+        if (student == null) {
+          break;
+        }
+        result.add(SeatingAssignment(seat: seat, student: student.student));
+      }
+    }
+    return result;
+  }
+
+  double _pairAverageRank((StudentProfile, StudentProfile) pair) {
+    return (pair.$1.rankValue + pair.$2.rankValue) / 2;
   }
 
   (StudentProfile, StudentProfile)? _pickPair(

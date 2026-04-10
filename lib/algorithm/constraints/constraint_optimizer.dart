@@ -30,71 +30,63 @@ class ScoreGapOptimizer extends ConstraintOptimizer {
 
   @override
   ArrangeDraft optimize(ArrangeDraft draft) {
-    final assignments = draft.assignments.toList();
+    var assignments = draft.assignments.toList();
     final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
     final rankMap = _rankMap(assignments);
-    final deskPairs = _deskMateAssignmentPairs(assignments);
-    for (final pair in deskPairs) {
-      final gap = (_rankValue(pair.$1.student, rankMap) -
-              _rankValue(pair.$2.student, rankMap))
-          .abs();
-      if (gap <= draft.config.rankGapThreshold) {
-        continue;
-      }
-      _tryReduceGap(
+
+    for (var iteration = 0; iteration < assignments.length; iteration++) {
+      final next = _bestRankGapSwap(
         assignments,
-        pair.$1,
-        pair.$2,
         lockedSeatKeys,
         draft.config.rankGapThreshold,
         rankMap,
       );
+      if (next == null) {
+        break;
+      }
+      assignments = next;
     }
     return draft.copyWith(assignments: assignments);
   }
 
-  void _tryReduceGap(
+  List<SeatingAssignment>? _bestRankGapSwap(
     List<SeatingAssignment> assignments,
-    SeatingAssignment first,
-    SeatingAssignment second,
     Set<String> lockedSeatKeys,
     int threshold,
     Map<String, int> rankMap,
   ) {
-    final high = _rankValue(first.student, rankMap) <=
-            _rankValue(second.student, rankMap)
-        ? first
-        : second;
-    final low = identical(high, first) ? second : first;
-    for (var index = 0; index < assignments.length; index++) {
-      final candidate = assignments[index];
-      final seatKey = '${candidate.seat.row}-${candidate.seat.col}';
-      if (candidate.student.id == high.student.id ||
-          candidate.student.id == low.student.id ||
-          lockedSeatKeys.contains(seatKey)) {
+    final currentScore = _rankGapScore(assignments, threshold, rankMap);
+    var bestScore = currentScore;
+    List<SeatingAssignment>? bestAssignments;
+
+    for (var i = 0; i < assignments.length; i++) {
+      final firstKey = '${assignments[i].seat.row}-${assignments[i].seat.col}';
+      if (lockedSeatKeys.contains(firstKey)) {
         continue;
       }
-      final candidateGap = (_rankValue(candidate.student, rankMap) -
-              _rankValue(low.student, rankMap))
-          .abs();
-      if (candidateGap >=
-              (_rankValue(high.student, rankMap) -
-                      _rankValue(low.student, rankMap))
-                  .abs() ||
-          candidateGap > threshold) {
-        continue;
+      for (var j = i + 1; j < assignments.length; j++) {
+        final secondKey =
+            '${assignments[j].seat.row}-${assignments[j].seat.col}';
+        if (lockedSeatKeys.contains(secondKey)) {
+          continue;
+        }
+        final swapped = assignments.toList();
+        swapped[i] = SeatingAssignment(
+          seat: assignments[i].seat,
+          student: assignments[j].student,
+        );
+        swapped[j] = SeatingAssignment(
+          seat: assignments[j].seat,
+          student: assignments[i].student,
+        );
+        final score = _rankGapScore(swapped, threshold, rankMap);
+        if (score > bestScore) {
+          bestScore = score;
+          bestAssignments = swapped;
+        }
       }
-      final highIndex =
-          assignments.indexWhere((item) => item.student.id == high.student.id);
-      if (highIndex == -1) {
-        continue;
-      }
-      assignments[highIndex] = SeatingAssignment(
-          seat: assignments[highIndex].seat, student: candidate.student);
-      assignments[index] =
-          SeatingAssignment(seat: candidate.seat, student: high.student);
-      return;
     }
+    return bestAssignments;
   }
 }
 
@@ -115,6 +107,7 @@ class GroupBalanceOptimizer extends ConstraintOptimizer {
     }
 
     final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
+    final rankMap = _rankMap(assignments);
     var improved = true;
     while (improved) {
       improved = false;
@@ -150,13 +143,27 @@ class GroupBalanceOptimizer extends ConstraintOptimizer {
               swapped.indexWhere((item) => item.student.id == high.student.id);
           final lowIndex =
               swapped.indexWhere((item) => item.student.id == low.student.id);
+          if (highIndex == -1 || lowIndex == -1) {
+            continue;
+          }
           swapped[highIndex] =
               SeatingAssignment(seat: high.seat, student: low.student);
           swapped[lowIndex] =
               SeatingAssignment(seat: low.seat, student: high.student);
           final afterSpread =
               _averageSpread(_groupAverages(swapped, seatToGroup));
-          if (afterSpread < beforeSpread) {
+          final beforeRankGapScore = _rankGapScore(
+            assignments,
+            draft.config.rankGapThreshold,
+            rankMap,
+          );
+          final afterRankGapScore = _rankGapScore(
+            swapped,
+            draft.config.rankGapThreshold,
+            rankMap,
+          );
+          if (afterSpread < beforeSpread &&
+              afterRankGapScore >= beforeRankGapScore) {
             assignments
               ..clear()
               ..addAll(swapped);
@@ -178,6 +185,10 @@ class SpecialRuleOptimizer extends ConstraintOptimizer {
 
   @override
   ArrangeDraft optimize(ArrangeDraft draft) {
+    if (draft.pairConstraints.isEmpty) {
+      return draft;
+    }
+
     final assignments = draft.assignments.toList();
     final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
     final seatToGroup = _seatToGroup(draft.groups);
@@ -336,9 +347,7 @@ double _rankGapScore(
     final gap = (_rankValue(pair.$1.student, rankMap) -
             _rankValue(pair.$2.student, rankMap))
         .abs();
-    if (gap <= rankGapThreshold) {
-      score += rankGapThreshold - gap;
-    } else {
+    if (gap > rankGapThreshold) {
       score -= (gap - rankGapThreshold) * 1000;
     }
   }
