@@ -25,22 +25,8 @@ class SeatExportService {
     required List<SeatingAssignment> assignments,
     required ClassroomLayout layout,
   }) async {
-    final bySeat = <String, String>{
-      for (final a in assignments) '${a.seat.row}-${a.seat.col}': a.student.name,
-    };
-    final buffer = StringBuffer('\uFEFF');
-    for (var row = 0; row < layout.rows; row++) {
-      final cells = <String>[];
-      for (var col = 0; col < layout.cols; col++) {
-        final disabled = _isSeatDisabled(layout, row, col);
-        final name = disabled ? '' : (bySeat['$row-$col'] ?? '');
-        cells.add(_csvEscape(name));
-      }
-      buffer.writeln(cells.join(','));
-    }
-
     final file = await _writeTextFile(
-      text: buffer.toString(),
+      text: buildSeatCsv(assignments: assignments, layout: layout),
       fileName: 'seat_arrangement_${DateTime.now().millisecondsSinceEpoch}.csv',
     );
     final savePath = await FlutterFileDialog.saveFile(
@@ -65,16 +51,35 @@ class SeatExportService {
     await file.writeAsString(text, flush: true);
     return file;
   }
+}
 
-  bool _isSeatDisabled(ClassroomLayout layout, int row, int col) {
-    return layout.disabledSeats
-        .any((seat) => seat.row == row && seat.col == col);
-  }
-
-  String _csvEscape(String value) {
-    if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-      return '"${value.replaceAll('"', '""')}"';
+String buildSeatCsv({
+  required List<SeatingAssignment> assignments,
+  required ClassroomLayout layout,
+}) {
+  final bySeat = <String, String>{
+    for (final a in assignments) '${a.seat.row}-${a.seat.col}': a.student.name,
+  };
+  final buffer = StringBuffer('\uFEFF');
+  for (var row = 0; row < layout.rows; row++) {
+    final cells = <String>[];
+    for (var col = 0; col < layout.cols; col++) {
+      final disabled = _isSeatDisabled(layout, row, col);
+      final name = disabled ? '' : (bySeat['$row-$col'] ?? '');
+      cells.add(_csvEscape(name));
     }
-    return value;
+    buffer.writeln(cells.join(','));
   }
+  return buffer.toString();
+}
+
+bool _isSeatDisabled(ClassroomLayout layout, int row, int col) {
+  return layout.disabledSeats.any((seat) => seat.row == row && seat.col == col);
+}
+
+String _csvEscape(String value) {
+  if (value.contains(',') || value.contains('"') || value.contains('\n')) {
+    return '"${value.replaceAll('"', '""')}"';
+  }
+  return value;
 }
