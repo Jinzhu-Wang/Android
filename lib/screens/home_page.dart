@@ -357,23 +357,29 @@ class _HomePageState extends State<HomePage> {
   Future<void> _showAutoDismissNotice(
       String title, List<String> messages) async {
     if (!mounted || messages.isEmpty) return;
+    BuildContext? noticeContext;
     showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: messages.map((m) => Text('• $m')).toList(),
-        ),
-      ),
+      builder: (context) {
+        noticeContext = context;
+        return AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: messages.map((m) => Text('• $m')).toList(),
+          ),
+        );
+      },
     );
     await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-    final navigator = Navigator.of(context, rootNavigator: true);
-    if (navigator.canPop()) {
-      navigator.pop();
+    final currentNoticeContext = noticeContext;
+    if (!mounted || currentNoticeContext == null) return;
+    if (!currentNoticeContext.mounted) return;
+    final route = ModalRoute.of(currentNoticeContext);
+    if (route != null && route.isCurrent) {
+      Navigator.of(currentNoticeContext).pop();
     }
   }
 
