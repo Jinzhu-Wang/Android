@@ -216,6 +216,55 @@ void main() {
           isTrue);
     });
 
+    test('detects conflicting pair constraints before arranging', () {
+      final students = _students(4);
+      final arranger = SeatArranger();
+
+      final validation = arranger.validateBeforeArrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 2, cols: 2),
+        pairConstraints: [
+          StudentPairConstraint(
+            type: PairConstraintType.mustDeskMate,
+            studentAId: students[0].id,
+            studentBId: students[1].id,
+          ),
+          StudentPairConstraint(
+            type: PairConstraintType.avoidDeskMate,
+            studentAId: students[1].id,
+            studentBId: students[0].id,
+          ),
+        ],
+      );
+
+      expect(validation.canArrange, isFalse);
+      expect(validation.messages, isNotEmpty);
+    });
+
+    test('detects fixed seats that make pair constraints impossible', () {
+      final students = _students(4);
+      final arranger = SeatArranger();
+
+      final validation = arranger.validateBeforeArrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 2, cols: 2),
+        fixedSeatStudentMap: {
+          '0-0': students[0].id,
+          '1-1': students[1].id,
+        },
+        pairConstraints: [
+          StudentPairConstraint(
+            type: PairConstraintType.mustDeskMate,
+            studentAId: students[0].id,
+            studentBId: students[1].id,
+          ),
+        ],
+      );
+
+      expect(validation.canArrange, isFalse);
+      expect(validation.messages, isNotEmpty);
+    });
+
     test('returns arrange result with desk-mate pairs and groups', () {
       final students = _students(6);
       final arranger = SeatArranger();

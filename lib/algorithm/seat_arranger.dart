@@ -66,6 +66,14 @@ class PairConstraintStatus {
   final bool isSatisfied;
 }
 
+class PreArrangeValidationResult {
+  const PreArrangeValidationResult({required this.messages});
+
+  final List<String> messages;
+
+  bool get canArrange => messages.isEmpty;
+}
+
 class SeatArranger {
   List<SeatingAssignment> arrange({
     required List<Student> students,
@@ -140,6 +148,106 @@ class SeatArranger {
     );
   }
 
+  PreArrangeValidationResult validateBeforeArrange({
+    required List<Student> students,
+    required ClassroomLayout layout,
+    Map<String, String> fixedSeatStudentMap = const {},
+    List<StudentPairConstraint> pairConstraints = const [],
+  }) {
+    final messages = <String>[];
+    final studentsById = {for (final student in students) student.id: student};
+    final disabledSeatKeys = layout.disabledSeats.map(seatKey).toSet();
+    final fixedStudentToSeat = <String, SeatPosition>{};
+
+    for (final entry in fixedSeatStudentMap.entries) {
+      final seat = seatFromKey(entry.key);
+      final student = studentsById[entry.value];
+      if (seat == null) {
+        messages.add('固定座位配置无效：座位 ${entry.key} 不是有效坐标。');
+        continue;
+      }
+      if (seat.row < 0 ||
+          seat.row >= layout.rows ||
+          seat.col < 0 ||
+          seat.col >= layout.cols) {
+        messages.add('固定座位配置无效：座位 ${entry.key} 超出当前教室布局。');
+        continue;
+      }
+      if (disabledSeatKeys.contains(entry.key)) {
+        messages.add('固定座位配置无效：座位 ${entry.key} 已被标记为不可用。');
+        continue;
+      }
+      if (student == null) {
+        messages.add('固定座位配置无效：学生 ${entry.value} 不在当前名单中。');
+        continue;
+      }
+      final previousSeat = fixedStudentToSeat[student.id];
+      if (previousSeat != null) {
+        messages.add(
+          '固定座位配置冲突：${student.name} 同时被固定到 '
+          '${seatKey(previousSeat)} 和 ${entry.key}。',
+        );
+        continue;
+      }
+      fixedStudentToSeat[student.id] = seat;
+    }
+
+    final relationCandidatesByPair = <String, Set<SeatRelation>>{};
+    for (final constraint in pairConstraints) {
+      final first = studentsById[constraint.studentAId];
+      final second = studentsById[constraint.studentBId];
+      if (constraint.studentAId == constraint.studentBId) {
+        messages.add('特殊约束配置无效：同一名学生不能和自己设置关系。');
+        continue;
+      }
+      if (first == null || second == null) {
+        messages.add(
+          '特殊约束配置无效：${constraint.studentAId} 和 '
+          '${constraint.studentBId} 未全部出现在当前名单中。',
+        );
+        continue;
+      }
+
+      final allowedRelations = _normalizeConstraint(
+        constraint,
+      ).acceptedRelations;
+      final pairKey = _constraintPairKey(constraint);
+      final currentCandidates = relationCandidatesByPair.putIfAbsent(
+        pairKey,
+        () => const {
+          SeatRelation.deskMate,
+          SeatRelation.frontBack,
+          SeatRelation.other,
+        }.toSet(),
+      );
+      currentCandidates.removeWhere(
+        (relation) => !allowedRelations.contains(relation),
+      );
+      if (currentCandidates.isEmpty) {
+        messages.add(
+          '特殊约束配置冲突：${first.name} 和 ${second.name} 的多条关系规则互相矛盾。',
+        );
+        continue;
+      }
+
+      final firstSeat = fixedStudentToSeat[first.id];
+      final secondSeat = fixedStudentToSeat[second.id];
+      if (firstSeat != null && secondSeat != null) {
+        final relation = seatRelation(firstSeat, secondSeat);
+        final normalized = _normalizeConstraint(constraint);
+        if (!normalized.matches(relation)) {
+          messages.add(
+            '特殊约束配置冲突：${first.name} 和 ${second.name} 已被固定在'
+            '“${_relationText(relation)}”，但规则要求'
+            '“${_constraintExpectedText(constraint.type)}”。',
+          );
+        }
+      }
+    }
+
+    return PreArrangeValidationResult(messages: messages);
+  }
+
   bool allRulesSatisfied({
     required List<SeatingAssignment> assignments,
     Map<String, String> fixedSeatStudentMap = const {},
@@ -208,6 +316,11 @@ class SeatArranger {
       fixedSeatStatuses: fixedStatuses,
       pairConstraintStatuses: pairStatuses,
     );
+  }
+
+  String _constraintPairKey(StudentPairConstraint constraint) {
+    final ids = [constraint.studentAId, constraint.studentBId]..sort();
+    return ids.join('|');
   }
 
   _NormalizedConstraint _normalizeConstraint(StudentPairConstraint constraint) {
@@ -382,13 +495,23 @@ class SeatArranger {
     StudentPairConstraint constraint,
     SeatRelation? actualRelation,
   ) {
-    final relationText = switch (actualRelation) {
+    final relationText =
+        actualRelation == null ? '未全部安排座位' : _relationText(actualRelation);
+    final expectedText = _constraintExpectedText(constraint.type);
+    return '特殊约束未满足：${constraint.studentAId} 和 '
+        '${constraint.studentBId} 需要“$expectedText”，实际为“$relationText”。';
+  }
+
+  String _relationText(SeatRelation relation) {
+    return switch (relation) {
       SeatRelation.deskMate => '同桌',
       SeatRelation.frontBack => '前后排',
       SeatRelation.other => '不相邻',
-      null => '未全部安排座位',
     };
-    final expectedText = switch (constraint.type) {
+  }
+
+  String _constraintExpectedText(PairConstraintType type) {
+    return switch (type) {
       PairConstraintType.mustAdjacent => '必须相邻（同桌或前后）',
       PairConstraintType.cannotAdjacent => '不能相邻（不同桌也不前后）',
       PairConstraintType.mustDeskMate => '必须同桌',
@@ -396,8 +519,6 @@ class SeatArranger {
       PairConstraintType.avoidDeskMate => '避免同桌',
       PairConstraintType.avoidFrontBack => '避免前后排',
     };
-    return '特殊约束未满足：${constraint.studentAId} 和 '
-        '${constraint.studentBId} 需要“$expectedText”，实际为“$relationText”。';
   }
 }
 

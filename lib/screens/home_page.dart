@@ -199,6 +199,19 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('请先在排座方案中编辑自定义分组。');
       return;
     }
+    final validation = _arranger.validateBeforeArrange(
+      students: _students,
+      layout: _layout,
+      fixedSeatStudentMap: _fixedSeatStudentMap,
+      pairConstraints: _pairConstraints,
+    );
+    if (!validation.canArrange) {
+      await _showAutoDismissNotice(
+        '排座前检查',
+        validation.messages.take(2).toList(),
+      );
+      return;
+    }
 
     final config = ArrangeConfig(
       groupingMode: _groupingMode,
@@ -1276,8 +1289,7 @@ class _HomePageState extends State<HomePage> {
                             LegendBox(color: Color(0xFFFFE082), label: '固定座位'),
                             LegendBox(color: Color(0xFFE8F5E9), label: '特殊约束'),
                             LegendBox(color: Color(0xFFFFE0E0), label: '规则冲突'),
-                            LegendBox(
-                                color: Color(0xFFE0E0E0), label: '不可用座位'),
+                            LegendBox(color: Color(0xFFE0E0E0), label: '不可用座位'),
                             LegendBox(color: Color(0xFFBBDEFB), label: '当前选中'),
                           ],
                         ),
