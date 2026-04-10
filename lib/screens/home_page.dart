@@ -1,15 +1,11 @@
-import 'dart:io';
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_file_dialog/flutter_file_dialog.dart';
-import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
 import 'package:screenshot/screenshot.dart';
 
 import '../algorithm/seat_arranger.dart';
 import '../models/student_models.dart';
 import '../services/excel_import_service.dart';
+import '../services/seat_export_service.dart';
 import 'widgets/seat_grid_widgets.dart';
 
 class HomePage extends StatefulWidget {
@@ -21,6 +17,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final ExcelImportService _excelService = ExcelImportService();
+  final SeatExportService _exportService = const SeatExportService();
   final SeatArranger _arranger = SeatArranger();
   final ScreenshotController _screenshotController = ScreenshotController();
 
@@ -344,18 +341,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _exportAsImage() async {
     try {
-      final Uint8List? bytes =
-          await _screenshotController.capture(pixelRatio: 2);
-      if (bytes == null) throw Exception('截图失败');
-      final name = 'seat_map_${DateTime.now().millisecondsSinceEpoch}';
-      final result = await ImageGallerySaverPlus.saveImage(bytes,
-          quality: 100, name: name);
-      final ok = (result['isSuccess'] == true) || (result['isSuccess'] == 1);
-      if (!ok) throw Exception('保存失败：$result');
+      final filePath = await _exportService.exportAsImage(
+        _screenshotController,
+      );
       if (!mounted) return;
       await _showExportSuccessDialog(
         title: '图片已导出',
-        filePath: '已保存到相册：$name',
+        filePath: filePath,
       );
     } catch (e) {
       _showSnackBar('图片导出失败：$e');
@@ -364,48 +356,15 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _exportAsCsv() async {
     try {
-      final bySeat = <String, String>{
-        for (final a in _assignments)
-          '${a.seat.row}-${a.seat.col}': a.student.name,
-      };
-      final buffer = StringBuffer('\uFEFF');
-      for (var row = 0; row < _layout.rows; row++) {
-        final cells = <String>[];
-        for (var col = 0; col < _layout.cols; col++) {
-          final disabled = _isSeatDisabled(row, col);
-          final name = disabled ? '' : (bySeat['$row-$col'] ?? '');
-          cells.add(_csvEscape(name));
-        }
-        buffer.writeln(cells.join(','));
-      }
-      final file = await _writeTextFile(
-        text: buffer.toString(),
-        fileName:
-            'seat_arrangement_${DateTime.now().millisecondsSinceEpoch}.csv',
+      final savePath = await _exportService.exportAsCsv(
+        assignments: _assignments,
+        layout: _layout,
       );
-      final savePath = await FlutterFileDialog.saveFile(
-        params: SaveFileDialogParams(
-          sourceFilePath: file.path,
-          fileName: file.uri.pathSegments.last,
-        ),
-      );
-      if (savePath == null) throw Exception('已取消保存');
       if (!mounted) return;
       await _showExportSuccessDialog(title: 'CSV 已导出', filePath: savePath);
     } catch (e) {
       _showSnackBar('CSV 导出失败：$e');
     }
-  }
-
-  Future<File> _writeTextFile(
-      {required String text, required String fileName}) async {
-    final dir = Directory('${Directory.systemTemp.path}/seat_planner_exports');
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    final file = File('${dir.path}/$fileName');
-    await file.writeAsString(text, flush: true);
-    return file;
   }
 
   Future<void> _showExportSuccessDialog(
@@ -965,13 +924,6 @@ class _HomePageState extends State<HomePage> {
       if (student != null) result[entry.key] = student.name;
     }
     return result;
-  }
-
-  String _csvEscape(String value) {
-    if (value.contains(',') || value.contains('"') || value.contains('\n')) {
-      return '"${value.replaceAll('"', '""')}"';
-    }
-    return value;
   }
 
   String _scoreText(Student student, List<String> aliases) {
