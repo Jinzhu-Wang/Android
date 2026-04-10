@@ -7,6 +7,7 @@ import '../models/student_models.dart';
 import '../services/excel_import_service.dart';
 import '../services/seat_export_service.dart';
 import 'widgets/seat_grid_widgets.dart';
+import 'widgets/student_list_dialog.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -937,15 +938,6 @@ class _HomePageState extends State<HomePage> {
     return '-';
   }
 
-  String _studentSummary(Student student) {
-    final rankText = student.rank == null ? '-' : student.rank.toString();
-    final totalText = _scoreText(student, const ['总分', '总成绩', '总计']);
-    final chineseText = _scoreText(student, const ['语文', '语文成绩']);
-    final mathText = _scoreText(student, const ['数学', '数学成绩']);
-    final englishText = _scoreText(student, const ['外语', '英语', '英文', '英语成绩']);
-    return '${student.name} / 排名：$rankText / 总分：$totalText / 语文：$chineseText / 数学：$mathText / 外语：$englishText';
-  }
-
   String _strongestSubjectLabel(Student student) {
     final subjects = {
       '语文': double.tryParse(_scoreText(student, const ['语文', '语文成绩'])) ?? 0,
@@ -1161,48 +1153,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _showStudentListDialog() async {
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('学生列表'),
-        content: SizedBox(
-          width: 520,
-          height: 420,
-          child: _students.isEmpty
-              ? const Center(child: Text('暂未导入学生数据。'))
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '姓名 / 排名 / 总分 / 语文 / 数学 / 外语',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black54,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView.separated(
-                        itemCount: _students.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final student = _students[index];
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(_studentSummary(student)),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+      builder: (context) => StudentListDialog(students: _students),
     );
   }
 
