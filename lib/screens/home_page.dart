@@ -463,6 +463,16 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('该特殊约束已存在。');
       return;
     }
+    final validation = _arranger.validateBeforeArrange(
+      students: _students,
+      layout: _layout,
+      fixedSeatStudentMap: _fixedSeatStudentMap,
+      pairConstraints: [..._pairConstraints, constraint],
+    );
+    if (!validation.canArrange) {
+      _showSnackBar(validation.messages.first);
+      return;
+    }
     setState(() {
       _pairConstraints.add(constraint);
     });
