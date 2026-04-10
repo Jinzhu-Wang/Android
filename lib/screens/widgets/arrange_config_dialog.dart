@@ -22,6 +22,7 @@ class ArrangeConfigDialog extends StatefulWidget {
     required this.initialGroupingMode,
     required this.initialPairingStrategy,
     required this.initialRankGapThreshold,
+    required this.initialUserDefinedGroups,
     required this.groupingSummary,
     required this.onEditGroups,
   });
@@ -29,8 +30,11 @@ class ArrangeConfigDialog extends StatefulWidget {
   final GroupingModeType initialGroupingMode;
   final PairingStrategyType initialPairingStrategy;
   final int initialRankGapThreshold;
-  final String Function(GroupingModeType mode) groupingSummary;
-  final Future<void> Function() onEditGroups;
+  final List<SeatGroup> initialUserDefinedGroups;
+  final String Function(GroupingModeType mode, List<SeatGroup> groups)
+      groupingSummary;
+  final Future<List<SeatGroup>?> Function(List<SeatGroup> currentGroups)
+      onEditGroups;
 
   @override
   State<ArrangeConfigDialog> createState() => _ArrangeConfigDialogState();
@@ -39,6 +43,7 @@ class ArrangeConfigDialog extends StatefulWidget {
 class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
   late GroupingModeType groupingMode;
   late PairingStrategyType pairingStrategy;
+  late List<SeatGroup> userDefinedGroups;
   late final TextEditingController rankGapController;
 
   @override
@@ -46,6 +51,7 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
     super.initState();
     groupingMode = widget.initialGroupingMode;
     pairingStrategy = widget.initialPairingStrategy;
+    userDefinedGroups = widget.initialUserDefinedGroups;
     rankGapController = TextEditingController(
       text: widget.initialRankGapThreshold.toString(),
     );
@@ -120,7 +126,7 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.groupingSummary(groupingMode),
+                      widget.groupingSummary(groupingMode, userDefinedGroups),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -129,8 +135,11 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
                   ),
                   TextButton.icon(
                     onPressed: () async {
-                      await widget.onEditGroups();
-                      setState(() {});
+                      final groups = await widget.onEditGroups(
+                        userDefinedGroups,
+                      );
+                      if (groups == null) return;
+                      setState(() => userDefinedGroups = groups);
                     },
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text('编辑分组'),
@@ -151,6 +160,7 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
             ArrangeConfigDialogResult(
               groupingMode: groupingMode,
               pairingStrategy: pairingStrategy,
+              userDefinedGroups: userDefinedGroups,
               rankGapText: rankGapController.text,
             ),
           ),
@@ -165,10 +175,12 @@ class ArrangeConfigDialogResult {
   const ArrangeConfigDialogResult({
     required this.groupingMode,
     required this.pairingStrategy,
+    required this.userDefinedGroups,
     required this.rankGapText,
   });
 
   final GroupingModeType groupingMode;
   final PairingStrategyType pairingStrategy;
+  final List<SeatGroup> userDefinedGroups;
   final String rankGapText;
 }

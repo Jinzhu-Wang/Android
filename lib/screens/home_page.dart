@@ -612,17 +612,21 @@ class _HomePageState extends State<HomePage> {
     };
   }
 
-  String _groupingSummary([GroupingModeType? mode]) {
+  String _groupingSummary([
+    GroupingModeType? mode,
+    List<SeatGroup>? groups,
+  ]) {
     if ((mode ?? _groupingMode) == GroupingModeType.noGrouping) {
       return '不分组';
     }
-    final seatCount = _userDefinedGroups.fold<int>(
+    final currentGroups = groups ?? _userDefinedGroups;
+    final seatCount = currentGroups.fold<int>(
       0,
       (sum, group) => sum + group.seats.length,
     );
-    return _userDefinedGroups.isEmpty
+    return currentGroups.isEmpty
         ? '自定义分组：未设置'
-        : '自定义分组：${_userDefinedGroups.length} 组，$seatCount 个座位';
+        : '自定义分组：${currentGroups.length} 组，$seatCount 个座位';
   }
 
   List<SeatGroup> _filterGroupsForLayout(
@@ -966,18 +970,20 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _showGroupEditorDialog() async {
+  Future<List<SeatGroup>?> _pickUserDefinedGroups(
+    List<SeatGroup> initialGroups,
+  ) async {
     if (!_layoutConfigured) {
       _showSnackBar('请先完成教室布局后再编辑分组。');
-      return;
+      return null;
     }
     if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
       _showSnackBar('请先结束当前编辑模式后再编辑分组。');
-      return;
+      return null;
     }
 
     final validGroups = _filterGroupsForLayout(
-      _userDefinedGroups,
+      initialGroups,
       _layout.rows,
       _layout.cols,
       _layout.disabledSeats,
@@ -989,6 +995,10 @@ class _HomePageState extends State<HomePage> {
         initialGroups: validGroups,
       ),
     );
+  }
+
+  Future<void> _showGroupEditorDialog() async {
+    final groups = await _pickUserDefinedGroups(_userDefinedGroups);
     if (groups == null) return;
 
     setState(() {
@@ -1003,8 +1013,9 @@ class _HomePageState extends State<HomePage> {
         initialGroupingMode: _groupingMode,
         initialPairingStrategy: _pairingStrategy,
         initialRankGapThreshold: _rankGapThreshold,
-        groupingSummary: _groupingSummary,
-        onEditGroups: _showGroupEditorDialog,
+        initialUserDefinedGroups: _userDefinedGroups,
+        groupingSummary: (mode, groups) => _groupingSummary(mode, groups),
+        onEditGroups: _pickUserDefinedGroups,
       ),
     );
     if (result == null) return;
@@ -1022,6 +1033,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _groupingMode = result.groupingMode;
       _pairingStrategy = result.pairingStrategy;
+      _userDefinedGroups = result.userDefinedGroups;
       _rankGapThreshold = parsed;
     });
   }
