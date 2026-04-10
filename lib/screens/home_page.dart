@@ -1109,11 +1109,14 @@ class _HomePageState extends State<HomePage> {
       margin: EdgeInsets.zero,
       color: const Color(0xFFF8FAFC),
       child: ExpansionTile(
+        initiallyExpanded: _assignments.isNotEmpty,
         tilePadding: const EdgeInsets.symmetric(horizontal: 12),
         title: const Text('结果诊断'),
         subtitle: Text(
-          '同桌 ${deskMates.length} 对，最大名次差 $maxRankGap，'
-          '${overThresholdCount == 0 ? '未超过阈值' : '$overThresholdCount 对超过阈值'}',
+          _assignments.isEmpty
+              ? '自动排座后显示同桌、阈值和小组诊断'
+              : '同桌 ${deskMates.length} 对，最大名次差 $maxRankGap，'
+                  '${overThresholdCount == 0 ? '未超过阈值' : '$overThresholdCount 对超过阈值'}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
@@ -1891,14 +1894,12 @@ class _HomePageState extends State<HomePage> {
                             _LegendBox(color: Color(0xFFBBDEFB), label: '当前选中'),
                           ],
                         ),
-                        if (_assignments.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _buildResultDiagnostics(ruleCheck),
-                        ],
                       ],
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                _buildResultDiagnostics(ruleCheck),
               ],
             ),
           ),
