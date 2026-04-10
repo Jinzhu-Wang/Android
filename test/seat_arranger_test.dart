@@ -129,6 +129,71 @@ void main() {
       expect(check.fixedSeatStatuses.every((status) => status.isSatisfied),
           isTrue);
     });
+
+    test('returns arrange result with desk-mate pairs and groups', () {
+      final students = _students(6);
+      final arranger = SeatArranger();
+
+      final result = arranger.arrangeResult(
+        students: students,
+        layout: const ClassroomLayout(rows: 3, cols: 2),
+      );
+
+      expect(result.assignments, isNotEmpty);
+      expect(result.groups, hasLength(1));
+      expect(result.groups.first.groupId, 'all');
+      expect(result.deskMatePairs, isNotEmpty);
+      expect(result.studentToSeat.length, result.assignments.length);
+    });
+
+    test('supports user defined groups in arrange result', () {
+      final students = _students(4);
+      final arranger = SeatArranger();
+
+      final result = arranger.arrangeResult(
+        students: students,
+        layout: const ClassroomLayout(rows: 2, cols: 2),
+        config: const ArrangeConfig(
+          groupingMode: GroupingModeType.userDefinedGroup,
+          userDefinedGroups: [
+            SeatGroup(
+              groupId: 'g1',
+              seats: [
+                SeatPosition(row: 0, col: 0),
+                SeatPosition(row: 0, col: 1),
+              ],
+            ),
+            SeatGroup(
+              groupId: 'g2',
+              seats: [
+                SeatPosition(row: 1, col: 0),
+                SeatPosition(row: 1, col: 1),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      expect(result.groups, hasLength(2));
+      expect(result.groups.map((group) => group.groupId),
+          containsAll(['g1', 'g2']));
+    });
+
+    test('supports subject complement pairing strategy', () {
+      final students = _subjectComplementStudents();
+      final arranger = SeatArranger();
+
+      final result = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 2, cols: 2),
+        config: const ArrangeConfig(
+          pairingStrategy: PairingStrategyType.subjectComplement,
+        ),
+      );
+
+      expect(result, hasLength(4));
+      expect(_countDeskMatePairs(result), greaterThanOrEqualTo(1));
+    });
   });
 }
 
@@ -148,6 +213,51 @@ List<Student> _students(int count) {
   );
 }
 
+List<Student> _subjectComplementStudents() {
+  return const [
+    Student(
+      id: 'a',
+      name: '学生A',
+      scores: [
+        SubjectScore(subject: '语文', score: 78),
+        SubjectScore(subject: '数学', score: 98),
+        SubjectScore(subject: '英语', score: 70),
+      ],
+      rank: 1,
+    ),
+    Student(
+      id: 'b',
+      name: '学生B',
+      scores: [
+        SubjectScore(subject: '语文', score: 72),
+        SubjectScore(subject: '数学', score: 68),
+        SubjectScore(subject: '英语', score: 97),
+      ],
+      rank: 2,
+    ),
+    Student(
+      id: 'c',
+      name: '学生C',
+      scores: [
+        SubjectScore(subject: '语文', score: 95),
+        SubjectScore(subject: '数学', score: 74),
+        SubjectScore(subject: '英语', score: 73),
+      ],
+      rank: 3,
+    ),
+    Student(
+      id: 'd',
+      name: '学生D',
+      scores: [
+        SubjectScore(subject: '语文', score: 69),
+        SubjectScore(subject: '数学', score: 84),
+        SubjectScore(subject: '英语', score: 88),
+      ],
+      rank: 4,
+    ),
+  ];
+}
+
 SeatPosition _seatOf(List<SeatingAssignment> assignments, String studentId) {
   return assignments.firstWhere((a) => a.student.id == studentId).seat;
 }
@@ -162,4 +272,17 @@ SeatRelation _relation(SeatPosition a, SeatPosition b) {
     return SeatRelation.frontBack;
   }
   return SeatRelation.other;
+}
+
+int _countDeskMatePairs(List<SeatingAssignment> assignments) {
+  var count = 0;
+  for (var i = 0; i < assignments.length; i++) {
+    for (var j = i + 1; j < assignments.length; j++) {
+      if (_relation(assignments[i].seat, assignments[j].seat) ==
+          SeatRelation.deskMate) {
+        count++;
+      }
+    }
+  }
+  return count;
 }
