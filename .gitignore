@@ -8,3 +8,5 @@ build/
 android/.gradle/
 android/.kotlin/errors/
 ios/Pods/
+test/grades.xlsx
+tool/real_data_probe.dart
