@@ -1,0 +1,305 @@
+import '../../models/student_models.dart';
+import '../core/arrange_models.dart';
+import '../core/constraint_models.dart';
+
+abstract class ConstraintOptimizer {
+  const ConstraintOptimizer();
+
+  ArrangeDraft optimize(ArrangeDraft draft);
+}
+
+class FixedSeatOptimizer extends ConstraintOptimizer {
+  const FixedSeatOptimizer();
+
+  @override
+  ArrangeDraft optimize(ArrangeDraft draft) {
+    final assignments = draft.assignments.toList()
+      ..sort((a, b) {
+        final rowCompare = a.seat.row.compareTo(b.seat.row);
+        if (rowCompare != 0) {
+          return rowCompare;
+        }
+        return a.seat.col.compareTo(b.seat.col);
+      });
+    return draft.copyWith(assignments: assignments);
+  }
+}
+
+class ScoreGapOptimizer extends ConstraintOptimizer {
+  const ScoreGapOptimizer();
+
+  @override
+  ArrangeDraft optimize(ArrangeDraft draft) {
+    final assignments = draft.assignments.toList();
+    final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
+    final deskPairs = _deskMateAssignmentPairs(assignments);
+    for (final pair in deskPairs) {
+      final gap =
+          (_totalScore(pair.$1.student) - _totalScore(pair.$2.student)).abs();
+      if (gap <= draft.config.scoreGapThreshold) {
+        continue;
+      }
+      _tryReduceGap(assignments, pair.$1, pair.$2, lockedSeatKeys,
+          draft.config.scoreGapThreshold);
+    }
+    return draft.copyWith(assignments: assignments);
+  }
+
+  void _tryReduceGap(
+    List<SeatingAssignment> assignments,
+    SeatingAssignment first,
+    SeatingAssignment second,
+    Set<String> lockedSeatKeys,
+    double threshold,
+  ) {
+    final high = _totalScore(first.student) >= _totalScore(second.student)
+        ? first
+        : second;
+    final low = identical(high, first) ? second : first;
+    for (var index = 0; index < assignments.length; index++) {
+      final candidate = assignments[index];
+      final seatKey = '${candidate.seat.row}-${candidate.seat.col}';
+      if (candidate.student.id == high.student.id ||
+          candidate.student.id == low.student.id ||
+          lockedSeatKeys.contains(seatKey)) {
+        continue;
+      }
+      final candidateGap =
+          (_totalScore(candidate.student) - _totalScore(low.student)).abs();
+      if (candidateGap >=
+              (_totalScore(high.student) - _totalScore(low.student)).abs() ||
+          candidateGap > threshold) {
+        continue;
+      }
+      final highIndex =
+          assignments.indexWhere((item) => item.student.id == high.student.id);
+      if (highIndex == -1) {
+        continue;
+      }
+      assignments[highIndex] = SeatingAssignment(
+          seat: assignments[highIndex].seat, student: candidate.student);
+      assignments[index] =
+          SeatingAssignment(seat: candidate.seat, student: high.student);
+      return;
+    }
+  }
+}
+
+class GroupBalanceOptimizer extends ConstraintOptimizer {
+  const GroupBalanceOptimizer();
+
+  @override
+  ArrangeDraft optimize(ArrangeDraft draft) {
+    if (draft.groups.length <= 1) {
+      return draft;
+    }
+    final assignments = draft.assignments.toList();
+    final seatToGroup = <String, String>{};
+    for (final group in draft.groups) {
+      for (final seat in group.seats) {
+        seatToGroup['${seat.row}-${seat.col}'] = group.groupId;
+      }
+    }
+
+    final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
+    var improved = true;
+    while (improved) {
+      improved = false;
+      final averages = _groupAverages(assignments, seatToGroup);
+      if (averages.length <= 1) {
+        break;
+      }
+      final maxGroup =
+          averages.entries.reduce((a, b) => a.value > b.value ? a : b).key;
+      final minGroup =
+          averages.entries.reduce((a, b) => a.value < b.value ? a : b).key;
+      final maxAssignments = assignments.where(
+        (assignment) =>
+            seatToGroup['${assignment.seat.row}-${assignment.seat.col}'] ==
+            maxGroup,
+      );
+      final minAssignments = assignments.where(
+        (assignment) =>
+            seatToGroup['${assignment.seat.row}-${assignment.seat.col}'] ==
+            minGroup,
+      );
+      for (final high in maxAssignments) {
+        for (final low in minAssignments) {
+          final highKey = '${high.seat.row}-${high.seat.col}';
+          final lowKey = '${low.seat.row}-${low.seat.col}';
+          if (lockedSeatKeys.contains(highKey) ||
+              lockedSeatKeys.contains(lowKey)) {
+            continue;
+          }
+          final beforeSpread = _averageSpread(averages);
+          final swapped = assignments.toList();
+          final highIndex =
+              swapped.indexWhere((item) => item.student.id == high.student.id);
+          final lowIndex =
+              swapped.indexWhere((item) => item.student.id == low.student.id);
+          swapped[highIndex] =
+              SeatingAssignment(seat: high.seat, student: low.student);
+          swapped[lowIndex] =
+              SeatingAssignment(seat: low.seat, student: high.student);
+          final afterSpread =
+              _averageSpread(_groupAverages(swapped, seatToGroup));
+          if (afterSpread < beforeSpread) {
+            assignments
+              ..clear()
+              ..addAll(swapped);
+            improved = true;
+            break;
+          }
+        }
+        if (improved) {
+          break;
+        }
+      }
+    }
+    return draft.copyWith(assignments: assignments);
+  }
+}
+
+class SpecialRuleOptimizer extends ConstraintOptimizer {
+  const SpecialRuleOptimizer();
+
+  @override
+  ArrangeDraft optimize(ArrangeDraft draft) {
+    final assignments = draft.assignments.toList();
+    final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
+    var bestScore = _constraintScore(assignments, draft.pairConstraints);
+    for (var iteration = 0; iteration < 80; iteration++) {
+      var improved = false;
+      for (var i = 0; i < assignments.length; i++) {
+        final firstKey =
+            '${assignments[i].seat.row}-${assignments[i].seat.col}';
+        if (lockedSeatKeys.contains(firstKey)) {
+          continue;
+        }
+        for (var j = i + 1; j < assignments.length; j++) {
+          final secondKey =
+              '${assignments[j].seat.row}-${assignments[j].seat.col}';
+          if (lockedSeatKeys.contains(secondKey)) {
+            continue;
+          }
+          final swapped = assignments.toList();
+          swapped[i] = SeatingAssignment(
+              seat: assignments[i].seat, student: assignments[j].student);
+          swapped[j] = SeatingAssignment(
+              seat: assignments[j].seat, student: assignments[i].student);
+          final score = _constraintScore(swapped, draft.pairConstraints);
+          if (score > bestScore) {
+            assignments
+              ..clear()
+              ..addAll(swapped);
+            bestScore = score;
+            improved = true;
+          }
+        }
+      }
+      if (!improved) {
+        break;
+      }
+    }
+    return draft.copyWith(assignments: assignments);
+  }
+}
+
+List<(SeatingAssignment, SeatingAssignment)> _deskMateAssignmentPairs(
+  List<SeatingAssignment> assignments,
+) {
+  final pairs = <(SeatingAssignment, SeatingAssignment)>[];
+  for (var i = 0; i < assignments.length; i++) {
+    for (var j = i + 1; j < assignments.length; j++) {
+      if (_seatRelation(assignments[i].seat, assignments[j].seat) ==
+          _SeatRelation.deskMate) {
+        pairs.add((assignments[i], assignments[j]));
+      }
+    }
+  }
+  return pairs;
+}
+
+Map<String, double> _groupAverages(
+  List<SeatingAssignment> assignments,
+  Map<String, String> seatToGroup,
+) {
+  final sums = <String, double>{};
+  final counts = <String, int>{};
+  for (final assignment in assignments) {
+    final groupId =
+        seatToGroup['${assignment.seat.row}-${assignment.seat.col}'];
+    if (groupId == null) {
+      continue;
+    }
+    sums[groupId] = (sums[groupId] ?? 0) + _totalScore(assignment.student);
+    counts[groupId] = (counts[groupId] ?? 0) + 1;
+  }
+  return {
+    for (final entry in sums.entries)
+      entry.key: entry.value / (counts[entry.key] ?? 1),
+  };
+}
+
+double _averageSpread(Map<String, double> averages) {
+  if (averages.isEmpty) {
+    return 0;
+  }
+  final min = averages.values.reduce((a, b) => a < b ? a : b);
+  final max = averages.values.reduce((a, b) => a > b ? a : b);
+  return max - min;
+}
+
+int _constraintScore(
+  List<SeatingAssignment> assignments,
+  List<StudentPairConstraint> constraints,
+) {
+  final byStudent = {for (final item in assignments) item.student.id: item};
+  var score = 0;
+  for (final constraint in constraints) {
+    final first = byStudent[constraint.studentAId];
+    final second = byStudent[constraint.studentBId];
+    if (first == null || second == null) {
+      score -= 100000;
+      continue;
+    }
+    final relation = _seatRelation(first.seat, second.seat);
+    final valid = _matchesConstraint(constraint.type, relation);
+    score += valid ? 10000 : -20000;
+    if (constraint.type == PairConstraintType.mustAdjacent && valid) {
+      score += 5000;
+    }
+  }
+  return score;
+}
+
+bool _matchesConstraint(PairConstraintType type, _SeatRelation relation) {
+  return switch (type) {
+    PairConstraintType.mustAdjacent =>
+      relation == _SeatRelation.deskMate || relation == _SeatRelation.frontBack,
+    PairConstraintType.cannotAdjacent => relation == _SeatRelation.other,
+    PairConstraintType.mustDeskMate => relation == _SeatRelation.deskMate,
+    PairConstraintType.mustFrontBack => relation == _SeatRelation.frontBack,
+    PairConstraintType.avoidDeskMate => relation != _SeatRelation.deskMate,
+    PairConstraintType.avoidFrontBack => relation != _SeatRelation.frontBack,
+  };
+}
+
+double _totalScore(Student student) {
+  if (student.rank != null && student.rank! > 0) {
+    return 1000 - student.rank!.toDouble();
+  }
+  return student.scores.fold<double>(0, (sum, score) => sum + score.score);
+}
+
+enum _SeatRelation { deskMate, frontBack, other }
+
+_SeatRelation _seatRelation(SeatPosition a, SeatPosition b) {
+  if (a.row == b.row && (a.col - b.col).abs() == 1) {
+    return _SeatRelation.deskMate;
+  }
+  if (a.col == b.col && (a.row - b.row).abs() == 1) {
+    return _SeatRelation.frontBack;
+  }
+  return _SeatRelation.other;
+}
