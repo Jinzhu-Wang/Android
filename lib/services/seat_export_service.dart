@@ -21,7 +21,7 @@ class SeatExportService {
     return '已保存到相册：$name';
   }
 
-  Future<String> exportAsCsv({
+  Future<String?> exportAsCsv({
     required List<SeatingAssignment> assignments,
     required ClassroomLayout layout,
   }) async {
@@ -49,7 +49,7 @@ class SeatExportService {
         fileName: file.uri.pathSegments.last,
       ),
     );
-    if (savePath == null) throw Exception('已取消保存');
+    if (savePath == null) return null;
     return savePath;
   }
 

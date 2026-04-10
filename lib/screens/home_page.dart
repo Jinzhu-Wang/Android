@@ -329,6 +329,7 @@ class _HomePageState extends State<HomePage> {
         assignments: _assignments,
         layout: _layout,
       );
+      if (savePath == null) return;
       if (!mounted) return;
       await _showExportSuccessDialog(title: 'CSV 已导出', filePath: savePath);
     } catch (e) {
