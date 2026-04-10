@@ -42,6 +42,9 @@ class _HomePageState extends State<HomePage> {
   final Map<String, String> _fixedSeatStudentMap = <String, String>{};
   final List<StudentPairConstraint> _pairConstraints =
       <StudentPairConstraint>[];
+  GroupingModeType _groupingMode = GroupingModeType.noGrouping;
+  PairingStrategyType _pairingStrategy = PairingStrategyType.leaderHelper;
+  double _scoreGapThreshold = 80;
 
   bool get _canArrangeSeats {
     return !_loading &&
@@ -75,6 +78,9 @@ class _HomePageState extends State<HomePage> {
       _lastSwapAssignments = null;
       _fixedSeatStudentMap.clear();
       _pairConstraints.clear();
+      _groupingMode = GroupingModeType.noGrouping;
+      _pairingStrategy = PairingStrategyType.leaderHelper;
+      _scoreGapThreshold = 80;
     });
   }
 
@@ -102,6 +108,9 @@ class _HomePageState extends State<HomePage> {
         _lastSwapAssignments = null;
         _fixedSeatStudentMap.clear();
         _pairConstraints.clear();
+        _groupingMode = GroupingModeType.noGrouping;
+        _pairingStrategy = PairingStrategyType.leaderHelper;
+        _scoreGapThreshold = 80;
       });
       _showSnackBar(
         students.isEmpty
@@ -205,12 +214,23 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('可用座位不足：当前有 ${_students.length} 名学生，仅有 $available 个可用座位。');
       return;
     }
+    if (_groupingMode == GroupingModeType.userDefinedGroup) {
+      _showSnackBar('自定义分组的座位编辑界面还未接入，当前请先使用“不分组”模式。');
+      return;
+    }
+
+    final config = ArrangeConfig(
+      groupingMode: _groupingMode,
+      pairingStrategy: _pairingStrategy,
+      scoreGapThreshold: _scoreGapThreshold,
+    );
 
     final assignments = _arranger.arrange(
       students: _students,
       layout: _layout,
       fixedSeatStudentMap: _fixedSeatStudentMap,
       pairConstraints: _pairConstraints,
+      config: config,
     );
 
     setState(() {
@@ -741,6 +761,20 @@ class _HomePageState extends State<HomePage> {
     };
   }
 
+  String _groupingModeLabel(GroupingModeType type) {
+    return switch (type) {
+      GroupingModeType.noGrouping => '不分组',
+      GroupingModeType.userDefinedGroup => '使用自定义分组',
+    };
+  }
+
+  String _pairingStrategyLabel(PairingStrategyType type) {
+    return switch (type) {
+      PairingStrategyType.leaderHelper => '优生带差生',
+      PairingStrategyType.subjectComplement => '优势学科互补',
+    };
+  }
+
   RuleCheckResult _currentRuleCheck() {
     return _arranger.checkRules(
       assignments: _assignments,
@@ -940,6 +974,98 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 Text(
                     '学生人数：${_students.length}    可用座位：${_availableSeatCount(_layout)}    固定座位：${_fixedSeatStudentMap.length}    特殊约束：${_pairConstraints.length}'),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '排座方案',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            SizedBox(
+                              width: 240,
+                              child: DropdownButtonFormField<GroupingModeType>(
+                                initialValue: _groupingMode,
+                                decoration: const InputDecoration(
+                                  labelText: '分组模式',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: GroupingModeType.values
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(_groupingModeLabel(value)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  setState(() => _groupingMode = value);
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: 240,
+                              child:
+                                  DropdownButtonFormField<PairingStrategyType>(
+                                initialValue: _pairingStrategy,
+                                decoration: const InputDecoration(
+                                  labelText: '搭配策略',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: PairingStrategyType.values
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child:
+                                            Text(_pairingStrategyLabel(value)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  setState(() => _pairingStrategy = value);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text('同桌分差阈值：${_scoreGapThreshold.round()}'),
+                        Slider(
+                          value: _scoreGapThreshold,
+                          min: 10,
+                          max: 200,
+                          divisions: 19,
+                          label: _scoreGapThreshold.round().toString(),
+                          onChanged: (value) {
+                            setState(() => _scoreGapThreshold = value);
+                          },
+                        ),
+                        Text(
+                          _groupingMode == GroupingModeType.userDefinedGroup
+                              ? '当前已选“使用自定义分组”，但分组编辑界面还未接入；点击自动排座时会提示先切换为不分组。'
+                              : '当前将按全班整体排座，再结合所选搭配策略和约束条件进行优化。',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 if (_editingLayout)
                   const Card(
