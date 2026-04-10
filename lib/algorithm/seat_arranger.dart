@@ -304,6 +304,7 @@ class SeatArranger {
   ) {
     final disabledSeatKeys = layout.disabledSeats.map(_seatKey).toSet();
     final assignments = <SeatingAssignment>[];
+    final assignedStudentIds = <String>{};
     final fixedEntries = fixedSeatStudentMap.entries.toList()
       ..sort((a, b) => _compareSeatKey(a.key, b.key));
     for (final entry in fixedEntries) {
@@ -313,6 +314,9 @@ class SeatArranger {
         continue;
       }
       if (disabledSeatKeys.contains(entry.key)) {
+        continue;
+      }
+      if (!assignedStudentIds.add(student.id)) {
         continue;
       }
       assignments.add(SeatingAssignment(seat: seat, student: student));
@@ -368,10 +372,15 @@ class SeatArranger {
   }
 
   double _totalScore(Student student) {
+    final scoreTotal =
+        student.scores.fold<double>(0, (sum, score) => sum + score.score);
+    if (scoreTotal > 0) {
+      return scoreTotal;
+    }
     if (student.rank != null && student.rank! > 0) {
       return 1000 - student.rank!.toDouble();
     }
-    return student.scores.fold<double>(0, (sum, score) => sum + score.score);
+    return 0;
   }
 
   double _subjectScore(Student student, List<String> aliases) {

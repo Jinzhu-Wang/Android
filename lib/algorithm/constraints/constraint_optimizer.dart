@@ -299,10 +299,15 @@ bool _matchesConstraint(PairConstraintType type, _SeatRelation relation) {
 }
 
 double _totalScore(Student student) {
+  final scoreTotal =
+      student.scores.fold<double>(0, (sum, score) => sum + score.score);
+  if (scoreTotal > 0) {
+    return scoreTotal;
+  }
   if (student.rank != null && student.rank! > 0) {
     return 1000 - student.rank!.toDouble();
   }
-  return student.scores.fold<double>(0, (sum, score) => sum + score.score);
+  return 0;
 }
 
 Map<String, int> _rankMap(List<SeatingAssignment> assignments) {

@@ -26,6 +26,42 @@ void main() {
       expect(fixedSeat.col, 0);
     });
 
+    test('does not assign one student to multiple fixed seats', () {
+      final students = _students(4);
+      final arranger = SeatArranger();
+
+      final result = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 2, cols: 2),
+        fixedSeatStudentMap: {
+          '0-0': students[0].id,
+          '0-1': students[0].id,
+        },
+      );
+
+      final assignedStudentIds =
+          result.map((assignment) => assignment.student.id).toList();
+      expect(assignedStudentIds.toSet(), hasLength(assignedStudentIds.length));
+      final fixedSeat = _seatOf(result, students[0].id);
+      expect(fixedSeat.row, 0);
+      expect(fixedSeat.col, 0);
+    });
+
+    test('leader helper prefers the largest allowed rank gap', () {
+      final students = _students(8);
+      final arranger = SeatArranger();
+
+      final result = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 4, cols: 2),
+        config: const ArrangeConfig(rankGapThreshold: 4),
+      );
+
+      final leaderSeat = _seatOf(result, students[0].id);
+      final expectedMateSeat = _seatOf(result, students[4].id);
+      expect(_relation(leaderSeat, expectedMateSeat), SeatRelation.deskMate);
+    });
+
     test('distinguishes desk-mate and front-back constraints', () {
       final students = _students(6);
       final arranger = SeatArranger();

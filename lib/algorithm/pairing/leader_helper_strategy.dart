@@ -180,14 +180,13 @@ class LeaderHelperStrategy extends PairingStrategy {
     }
     final leader = available.first;
     StudentProfile? bestMate;
-    var bestPenalty = 1 << 30;
+    var bestScore = -1 << 30;
     for (var index = available.length - 1; index >= 1; index--) {
       final candidate = available[index];
       final gap = (leader.rankValue - candidate.rankValue).abs();
-      final overThreshold = gap > rankGapThreshold;
-      final penalty = overThreshold ? gap + 100000 : gap;
-      if (penalty < bestPenalty) {
-        bestPenalty = penalty;
+      final score = gap <= rankGapThreshold ? 100000 + gap : -gap;
+      if (score > bestScore) {
+        bestScore = score;
         bestMate = candidate;
       }
     }
