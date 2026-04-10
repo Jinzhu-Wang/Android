@@ -8,6 +8,7 @@ import '../services/excel_import_service.dart';
 import '../services/seat_export_service.dart';
 import 'widgets/add_constraint_dialog.dart';
 import 'widgets/arrange_config_dialog.dart';
+import 'widgets/classroom_layout_dialog.dart';
 import 'widgets/fixed_seat_dialog.dart';
 import 'widgets/group_editor_dialog.dart';
 import 'widgets/seat_grid_widgets.dart';
@@ -133,77 +134,45 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _startEditLayout() async {
-    final rowController = TextEditingController(text: _layout.rows.toString());
-    final colController = TextEditingController(text: _layout.cols.toString());
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('教室布局'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: rowController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '行数'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: colController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '列数'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
+    final result = await showDialog<ClassroomLayoutDialogResult>(
+      context: context,
+      builder: (context) => ClassroomLayoutDialog(
+        initialRows: _layout.rows,
+        initialCols: _layout.cols,
+      ),
+    );
+    if (result == null) return;
 
-      final rows = int.tryParse(rowController.text.trim());
-      final cols = int.tryParse(colController.text.trim());
-      if (rows == null || cols == null || rows <= 0 || cols <= 0) {
-        _showSnackBar('请输入有效的行数和列数。');
-        return;
-      }
-
-      final filteredDisabled = _layout.disabledSeats
-          .where((seat) => seat.row < rows && seat.col < cols)
-          .toList();
-
-      setState(() {
-        _layout = ClassroomLayout(
-          rows: rows,
-          cols: cols,
-          disabledSeats: filteredDisabled,
-        );
-        _userDefinedGroups = _filterGroupsForLayout(
-          _userDefinedGroups,
-          rows,
-          cols,
-          filteredDisabled,
-        );
-        _layoutConfigured = true;
-        _editingLayout = true;
-        _editingFixedSeats = false;
-        _adjustingSeats = false;
-        _swapFirstStudentId = null;
-        _swapSecondStudentId = null;
-      });
-    } finally {
-      rowController.dispose();
-      colController.dispose();
+    final rows = int.tryParse(result.rowsText.trim());
+    final cols = int.tryParse(result.colsText.trim());
+    if (rows == null || cols == null || rows <= 0 || cols <= 0) {
+      _showSnackBar('请输入有效的行数和列数。');
+      return;
     }
+
+    final filteredDisabled = _layout.disabledSeats
+        .where((seat) => seat.row < rows && seat.col < cols)
+        .toList();
+
+    setState(() {
+      _layout = ClassroomLayout(
+        rows: rows,
+        cols: cols,
+        disabledSeats: filteredDisabled,
+      );
+      _userDefinedGroups = _filterGroupsForLayout(
+        _userDefinedGroups,
+        rows,
+        cols,
+        filteredDisabled,
+      );
+      _layoutConfigured = true;
+      _editingLayout = true;
+      _editingFixedSeats = false;
+      _adjustingSeats = false;
+      _swapFirstStudentId = null;
+      _swapSecondStudentId = null;
+    });
   }
 
   Future<void> _arrangeSeats() async {
