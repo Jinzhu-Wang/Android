@@ -180,7 +180,14 @@ class SpecialRuleOptimizer extends ConstraintOptimizer {
   ArrangeDraft optimize(ArrangeDraft draft) {
     final assignments = draft.assignments.toList();
     final lockedSeatKeys = draft.fixedSeatStudentMap.keys.toSet();
-    var bestScore = _constraintScore(assignments, draft.pairConstraints);
+    final seatToGroup = _seatToGroup(draft.groups);
+    final rankMap = _rankMap(assignments);
+    var bestScore = _arrangementScore(
+      assignments,
+      draft,
+      seatToGroup,
+      rankMap,
+    );
     for (var iteration = 0; iteration < 80; iteration++) {
       var improved = false;
       for (var i = 0; i < assignments.length; i++) {
@@ -200,7 +207,12 @@ class SpecialRuleOptimizer extends ConstraintOptimizer {
               seat: assignments[i].seat, student: assignments[j].student);
           swapped[j] = SeatingAssignment(
               seat: assignments[j].seat, student: assignments[i].student);
-          final score = _constraintScore(swapped, draft.pairConstraints);
+          final score = _arrangementScore(
+            swapped,
+            draft,
+            seatToGroup,
+            rankMap,
+          );
           if (score > bestScore) {
             assignments
               ..clear()
@@ -216,6 +228,16 @@ class SpecialRuleOptimizer extends ConstraintOptimizer {
     }
     return draft.copyWith(assignments: assignments);
   }
+}
+
+Map<String, String> _seatToGroup(List<SeatGroup> groups) {
+  final result = <String, String>{};
+  for (final group in groups) {
+    for (final seat in group.seats) {
+      result['${seat.row}-${seat.col}'] = group.groupId;
+    }
+  }
+  return result;
 }
 
 List<(SeatingAssignment, SeatingAssignment)> _deskMateAssignmentPairs(
@@ -263,6 +285,24 @@ double _averageSpread(Map<String, double> averages) {
   return max - min;
 }
 
+double _arrangementScore(
+  List<SeatingAssignment> assignments,
+  ArrangeDraft draft,
+  Map<String, String> seatToGroup,
+  Map<String, int> rankMap,
+) {
+  final specialRuleScore =
+      _constraintScore(assignments, draft.pairConstraints).toDouble();
+  final rankGapScore = _rankGapScore(
+    assignments,
+    draft.config.rankGapThreshold,
+    rankMap,
+  );
+  final groupBalanceScore = _groupBalanceScore(assignments, seatToGroup);
+
+  return specialRuleScore * 1000000 + rankGapScore * 1000 + groupBalanceScore;
+}
+
 int _constraintScore(
   List<SeatingAssignment> assignments,
   List<StudentPairConstraint> constraints,
@@ -284,6 +324,35 @@ int _constraintScore(
     }
   }
   return score;
+}
+
+double _rankGapScore(
+  List<SeatingAssignment> assignments,
+  int rankGapThreshold,
+  Map<String, int> rankMap,
+) {
+  var score = 0.0;
+  for (final pair in _deskMateAssignmentPairs(assignments)) {
+    final gap = (_rankValue(pair.$1.student, rankMap) -
+            _rankValue(pair.$2.student, rankMap))
+        .abs();
+    if (gap <= rankGapThreshold) {
+      score += rankGapThreshold - gap;
+    } else {
+      score -= (gap - rankGapThreshold) * 1000;
+    }
+  }
+  return score;
+}
+
+double _groupBalanceScore(
+  List<SeatingAssignment> assignments,
+  Map<String, String> seatToGroup,
+) {
+  if (seatToGroup.isEmpty) {
+    return 0;
+  }
+  return -_averageSpread(_groupAverages(assignments, seatToGroup));
 }
 
 bool _matchesConstraint(PairConstraintType type, _SeatRelation relation) {
