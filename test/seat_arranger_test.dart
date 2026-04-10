@@ -1,8 +1,45 @@
 import 'package:flutter_seat_planner/algorithm/seat_arranger.dart';
+import 'package:flutter_seat_planner/algorithm/core/student_score_utils.dart';
 import 'package:flutter_seat_planner/models/student_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('studentTotalScore', () {
+    test('prefers explicit total score when present', () {
+      const student = Student(
+        id: 's1',
+        name: 'Student 1',
+        scores: [
+          SubjectScore(subject: '总分', score: 150),
+          SubjectScore(subject: '语文', score: 100),
+          SubjectScore(subject: '数学', score: 100),
+        ],
+      );
+
+      expect(studentTotalScore(student), 150);
+    });
+
+    test('falls back to subject sum and then rank score', () {
+      const subjectOnly = Student(
+        id: 's2',
+        name: 'Student 2',
+        scores: [
+          SubjectScore(subject: '语文', score: 80),
+          SubjectScore(subject: '数学', score: 90),
+        ],
+      );
+      const rankOnly = Student(
+        id: 's3',
+        name: 'Student 3',
+        scores: [],
+        rank: 12,
+      );
+
+      expect(studentTotalScore(subjectOnly), 170);
+      expect(studentTotalScore(rankOnly), 988);
+    });
+  });
+
   group('SeatArranger', () {
     test('keeps fixed seats locked during arrangement and optimization', () {
       final students = _students(6);

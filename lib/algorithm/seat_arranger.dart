@@ -3,6 +3,7 @@ import 'constraints/constraint_optimizer.dart';
 import 'core/arrange_models.dart';
 import 'core/constraint_models.dart';
 import 'core/seat_utils.dart';
+import 'core/student_score_utils.dart';
 import 'grouping/grouping_mode.dart';
 import 'grouping/no_grouping_mode.dart';
 import 'grouping/user_defined_grouping_mode.dart';
@@ -258,7 +259,7 @@ class SeatArranger {
 
   List<StudentProfile> _buildStudentProfiles(List<Student> students) {
     final sorted = students.toList()
-      ..sort((a, b) => _totalScore(b).compareTo(_totalScore(a)));
+      ..sort((a, b) => studentTotalScore(b).compareTo(studentTotalScore(a)));
     final result = <StudentProfile>[];
     for (var index = 0; index < sorted.length; index++) {
       final student = sorted[index];
@@ -284,7 +285,7 @@ class SeatArranger {
         StudentProfile(
           student: student,
           rankValue: student.rank ?? index + 1,
-          totalScore: _totalScore(student),
+          totalScore: studentTotalScore(student),
           chineseScore: chineseScore,
           mathScore: mathScore,
           englishScore: englishScore,
@@ -364,18 +365,6 @@ class SeatArranger {
       );
     }
     return result;
-  }
-
-  double _totalScore(Student student) {
-    final scoreTotal =
-        student.scores.fold<double>(0, (sum, score) => sum + score.score);
-    if (scoreTotal > 0) {
-      return scoreTotal;
-    }
-    if (student.rank != null && student.rank! > 0) {
-      return 1000 - student.rank!.toDouble();
-    }
-    return 0;
   }
 
   double _subjectScore(Student student, List<String> aliases) {

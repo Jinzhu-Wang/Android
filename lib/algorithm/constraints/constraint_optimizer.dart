@@ -2,6 +2,7 @@ import '../../models/student_models.dart';
 import '../core/arrange_models.dart';
 import '../core/constraint_models.dart';
 import '../core/seat_utils.dart';
+import '../core/student_score_utils.dart';
 
 abstract class ConstraintOptimizer {
   const ConstraintOptimizer();
@@ -250,7 +251,8 @@ Map<String, double> _groupAverages(
     if (groupId == null) {
       continue;
     }
-    sums[groupId] = (sums[groupId] ?? 0) + _totalScore(assignment.student);
+    sums[groupId] =
+        (sums[groupId] ?? 0) + studentTotalScore(assignment.student);
     counts[groupId] = (counts[groupId] ?? 0) + 1;
   }
   return {
@@ -348,18 +350,6 @@ bool _matchesConstraint(PairConstraintType type, SeatRelation relation) {
   };
 }
 
-double _totalScore(Student student) {
-  final scoreTotal =
-      student.scores.fold<double>(0, (sum, score) => sum + score.score);
-  if (scoreTotal > 0) {
-    return scoreTotal;
-  }
-  if (student.rank != null && student.rank! > 0) {
-    return 1000 - student.rank!.toDouble();
-  }
-  return 0;
-}
-
 Map<String, int> _rankMap(List<SeatingAssignment> assignments) {
   final sorted = assignments.toList()
     ..sort((a, b) {
@@ -368,7 +358,9 @@ Map<String, int> _rankMap(List<SeatingAssignment> assignments) {
       if (rankA != rankB) {
         return rankA.compareTo(rankB);
       }
-      return _totalScore(b.student).compareTo(_totalScore(a.student));
+      return studentTotalScore(b.student).compareTo(
+        studentTotalScore(a.student),
+      );
     });
   return {
     for (var index = 0; index < sorted.length; index++)
