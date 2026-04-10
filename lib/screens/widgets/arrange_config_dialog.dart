@@ -63,6 +63,10 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
     super.dispose();
   }
 
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -74,6 +78,7 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
           children: [
             DropdownButtonFormField<GroupingModeType>(
               initialValue: groupingMode,
+              onTap: _dismissKeyboard,
               decoration: const InputDecoration(
                 labelText: '分组模式',
                 border: OutlineInputBorder(),
@@ -94,6 +99,7 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
             const SizedBox(height: 12),
             DropdownButtonFormField<PairingStrategyType>(
               initialValue: pairingStrategy,
+              onTap: _dismissKeyboard,
               decoration: const InputDecoration(
                 labelText: '搭配策略',
                 border: OutlineInputBorder(),
