@@ -751,8 +751,8 @@ class SeatArranger {
       null => '未全部安排座位',
     };
     final expectedText = switch (constraint.type) {
-      PairConstraintType.mustAdjacent => '必须相邻',
-      PairConstraintType.cannotAdjacent => '不能相邻',
+      PairConstraintType.mustAdjacent => '必须相邻（同桌或前后）',
+      PairConstraintType.cannotAdjacent => '不能相邻（不同桌也不前后）',
       PairConstraintType.mustDeskMate => '必须同桌',
       PairConstraintType.mustFrontBack => '必须前后排',
       PairConstraintType.avoidDeskMate => '避免同桌',

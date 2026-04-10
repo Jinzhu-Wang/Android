@@ -498,7 +498,7 @@ class _HomePageState extends State<HomePage> {
     }
     String? studentAId = _students.first.id;
     String? studentBId = _students[1].id;
-    PairConstraintType type = PairConstraintType.mustAdjacent;
+    PairConstraintType type = PairConstraintType.mustDeskMate;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -732,8 +732,8 @@ class _HomePageState extends State<HomePage> {
 
   String _constraintTypeLabel(PairConstraintType type) {
     return switch (type) {
-      PairConstraintType.mustAdjacent => '必须相邻',
-      PairConstraintType.cannotAdjacent => '不能相邻',
+      PairConstraintType.mustAdjacent => '必须相邻（同桌或前后）',
+      PairConstraintType.cannotAdjacent => '不能相邻（不同桌也不前后）',
       PairConstraintType.mustDeskMate => '必须同桌',
       PairConstraintType.mustFrontBack => '必须前后排',
       PairConstraintType.avoidDeskMate => '避免同桌',
@@ -767,8 +767,8 @@ class _HomePageState extends State<HomePage> {
         continue;
       }
       final message = switch (status.constraint.type) {
-        PairConstraintType.mustAdjacent => '必须相邻未满足：$aName 和 $bName 没有相邻',
-        PairConstraintType.cannotAdjacent => '不能相邻未满足：$aName 和 $bName 仍然相邻',
+        PairConstraintType.mustAdjacent => '必须相邻未满足：$aName 和 $bName 没有成为同桌或前后排',
+        PairConstraintType.cannotAdjacent => '不能相邻未满足：$aName 和 $bName 成为同桌或前后排',
         PairConstraintType.mustDeskMate => '必须同桌未满足：$aName 和 $bName 没有成为同桌',
         PairConstraintType.mustFrontBack => '必须前后排未满足：$aName 和 $bName 没有成为前后排',
         PairConstraintType.avoidDeskMate => '避免同桌未满足：$aName 和 $bName 成为同桌',
