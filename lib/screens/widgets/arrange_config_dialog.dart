@@ -141,10 +141,12 @@ class _ArrangeConfigDialogState extends State<ArrangeConfigDialog> {
                   ),
                   TextButton.icon(
                     onPressed: () async {
+                      _dismissKeyboard();
                       final groups = await widget.onEditGroups(
                         userDefinedGroups,
                       );
                       if (groups == null) return;
+                      if (!mounted) return;
                       setState(() => userDefinedGroups = groups);
                     },
                     icon: const Icon(Icons.edit_outlined, size: 18),

@@ -1024,7 +1024,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     if (result.groupingMode == GroupingModeType.userDefinedGroup &&
-        _userDefinedGroups.isEmpty) {
+        result.userDefinedGroups.isEmpty) {
       _showSnackBar('已选择自定义分组，请先点击“编辑分组”设置座位组。');
       return;
     }
