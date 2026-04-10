@@ -1,0 +1,165 @@
+import 'package:flutter_seat_planner/algorithm/seat_arranger.dart';
+import 'package:flutter_seat_planner/models/student_models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('SeatArranger', () {
+    test('keeps fixed seats locked during arrangement and optimization', () {
+      final students = _students(6);
+      final arranger = SeatArranger();
+
+      final result = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 3, cols: 2),
+        fixedSeatStudentMap: {'0-0': students[4].id},
+        pairConstraints: [
+          StudentPairConstraint(
+            type: PairConstraintType.mustDeskMate,
+            studentAId: students[0].id,
+            studentBId: students[1].id,
+          ),
+        ],
+      );
+
+      final fixedSeat = _seatOf(result, students[4].id);
+      expect(fixedSeat.row, 0);
+      expect(fixedSeat.col, 0);
+    });
+
+    test('distinguishes desk-mate and front-back constraints', () {
+      final students = _students(6);
+      final arranger = SeatArranger();
+
+      final deskMateResult = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 3, cols: 2),
+        pairConstraints: [
+          StudentPairConstraint(
+            type: PairConstraintType.mustDeskMate,
+            studentAId: students[0].id,
+            studentBId: students[1].id,
+          ),
+        ],
+      );
+
+      expect(
+        _relation(
+          _seatOf(deskMateResult, students[0].id),
+          _seatOf(deskMateResult, students[1].id),
+        ),
+        SeatRelation.deskMate,
+      );
+
+      final frontBackResult = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 3, cols: 2),
+        pairConstraints: [
+          StudentPairConstraint(
+            type: PairConstraintType.mustFrontBack,
+            studentAId: students[0].id,
+            studentBId: students[1].id,
+          ),
+        ],
+      );
+
+      expect(
+        _relation(
+          _seatOf(frontBackResult, students[0].id),
+          _seatOf(frontBackResult, students[1].id),
+        ),
+        SeatRelation.frontBack,
+      );
+    });
+
+    test('keeps legacy cannotAdjacent as neither desk-mate nor front-back', () {
+      final students = _students(6);
+      final arranger = SeatArranger();
+
+      final result = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 3, cols: 2),
+        pairConstraints: [
+          StudentPairConstraint(
+            type: PairConstraintType.cannotAdjacent,
+            studentAId: students[0].id,
+            studentBId: students[1].id,
+          ),
+        ],
+      );
+
+      expect(
+        _relation(
+            _seatOf(result, students[0].id), _seatOf(result, students[1].id)),
+        SeatRelation.other,
+      );
+    });
+
+    test('returns diagnostics for impossible fixed relationship constraints',
+        () {
+      final students = _students(4);
+      final arranger = SeatArranger();
+      final constraints = [
+        StudentPairConstraint(
+          type: PairConstraintType.mustDeskMate,
+          studentAId: students[0].id,
+          studentBId: students[1].id,
+        ),
+      ];
+
+      final result = arranger.arrange(
+        students: students,
+        layout: const ClassroomLayout(rows: 2, cols: 2),
+        fixedSeatStudentMap: {
+          '0-0': students[0].id,
+          '1-0': students[1].id,
+        },
+        pairConstraints: constraints,
+      );
+      final check = arranger.checkRules(
+        assignments: result,
+        fixedSeatStudentMap: {
+          '0-0': students[0].id,
+          '1-0': students[1].id,
+        },
+        pairConstraints: constraints,
+      );
+
+      expect(check.allSatisfied, isFalse);
+      expect(check.unmetMessages, isNotEmpty);
+      expect(check.fixedSeatStatuses.every((status) => status.isSatisfied),
+          isTrue);
+    });
+  });
+}
+
+List<Student> _students(int count) {
+  return List.generate(
+    count,
+    (index) => Student(
+      id: 's$index',
+      name: 'Student $index',
+      rank: index + 1,
+      scores: [
+        SubjectScore(subject: 'Chinese', score: 90 - index.toDouble()),
+        SubjectScore(subject: 'Math', score: 92 - index.toDouble()),
+        SubjectScore(subject: 'English', score: 88 - index.toDouble()),
+      ],
+    ),
+  );
+}
+
+SeatPosition _seatOf(List<SeatingAssignment> assignments, String studentId) {
+  return assignments.firstWhere((a) => a.student.id == studentId).seat;
+}
+
+SeatRelation _relation(SeatPosition a, SeatPosition b) {
+  final sameRow = a.row == b.row;
+  final sameCol = a.col == b.col;
+  if (sameRow && (a.col - b.col).abs() == 1) {
+    return SeatRelation.deskMate;
+  }
+  if (sameCol && (a.row - b.row).abs() == 1) {
+    return SeatRelation.frontBack;
+  }
+  return SeatRelation.other;
+}
