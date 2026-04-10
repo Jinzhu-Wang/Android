@@ -1036,93 +1036,80 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text('排座方案',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: [
-                            SizedBox(
-                              width: 220,
-                              child: DropdownButtonFormField<GroupingModeType>(
-                                initialValue: _groupingMode,
-                                decoration: const InputDecoration(
-                                  labelText: '分组模式',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                items: GroupingModeType.values
-                                    .map(
-                                      (value) => DropdownMenuItem(
-                                        value: value,
-                                        child: Text(_groupingModeLabel(value)),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (value) {
-                                  if (value == null) return;
-                                  setState(() => _groupingMode = value);
-                                },
-                              ),
-                            ),
-                            SizedBox(
-                              width: 220,
-                              child:
-                                  DropdownButtonFormField<PairingStrategyType>(
-                                initialValue: _pairingStrategy,
-                                decoration: const InputDecoration(
-                                  labelText: '搭配策略',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                items: PairingStrategyType.values
-                                    .map(
-                                      (value) => DropdownMenuItem(
-                                        value: value,
-                                        child:
-                                            Text(_pairingStrategyLabel(value)),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (value) {
-                                  if (value == null) return;
-                                  setState(() => _pairingStrategy = value);
-                                },
-                              ),
-                            ),
-                            SizedBox(
-                              width: 140,
-                              child: TextField(
-                                controller: _rankGapController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: '名次差阈值',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                onChanged: (value) {
-                                  final parsed = int.tryParse(value.trim());
-                                  if (parsed == null || parsed <= 0) return;
-                                  setState(() => _rankGapThreshold = parsed);
-                                },
-                              ),
-                            ),
-                          ],
+                        const Text(
+                          '排座方案',
+                          style: TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _groupingMode == GroupingModeType.userDefinedGroup
-                              ? '当前已选“使用自定义分组”，但分组编辑界面还未接入；点击自动排座时会提示先切换为不分组。'
-                              : '当前按名次差控制同桌差距，再结合所选搭配策略和约束条件进行优化。',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
+                        SizedBox(
+                          width: 190,
+                          child: DropdownButtonFormField<GroupingModeType>(
+                            initialValue: _groupingMode,
+                            decoration: const InputDecoration(
+                              labelText: '分组',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: GroupingModeType.values
+                                .map(
+                                  (value) => DropdownMenuItem(
+                                    value: value,
+                                    child: Text(_groupingModeLabel(value)),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setState(() => _groupingMode = value);
+                            },
+                          ),
+                        ),
+                        SizedBox(
+                          width: 190,
+                          child: DropdownButtonFormField<PairingStrategyType>(
+                            initialValue: _pairingStrategy,
+                            decoration: const InputDecoration(
+                              labelText: '搭配',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: PairingStrategyType.values
+                                .map(
+                                  (value) => DropdownMenuItem(
+                                    value: value,
+                                    child: Text(_pairingStrategyLabel(value)),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setState(() => _pairingStrategy = value);
+                            },
+                          ),
+                        ),
+                        SizedBox(
+                          width: 120,
+                          child: TextField(
+                            controller: _rankGapController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: '名次差',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            onChanged: (value) {
+                              final parsed = int.tryParse(value.trim());
+                              if (parsed == null || parsed <= 0) return;
+                              setState(() => _rankGapThreshold = parsed);
+                            },
                           ),
                         ),
                       ],
@@ -1156,22 +1143,17 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 16),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            '学生列表已折叠，点击右侧按钮查看详细成绩信息。',
-                            style: TextStyle(color: Colors.black54),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        OutlinedButton.icon(
-                          onPressed: _showStudentListDialog,
-                          icon: const Icon(Icons.list_alt_outlined),
-                          label: const Text('查看学生列表'),
-                        ),
-                      ],
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _showStudentListDialog,
+                        icon: const Icon(Icons.list_alt_outlined),
+                        label: const Text('查看学生列表'),
+                      ),
                     ),
                   ),
                 ),
