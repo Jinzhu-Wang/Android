@@ -6,6 +6,7 @@ import '../algorithm/seat_arranger.dart';
 import '../models/student_models.dart';
 import '../services/excel_import_service.dart';
 import '../services/seat_export_service.dart';
+import 'widgets/arrange_config_dialog.dart';
 import 'widgets/seat_grid_widgets.dart';
 import 'widgets/student_list_dialog.dart';
 
@@ -35,9 +36,6 @@ class _HomePageState extends State<HomePage> {
   String? _swapFirstStudentId;
   String? _swapSecondStudentId;
   List<SeatingAssignment>? _lastSwapAssignments;
-  final TextEditingController _rankGapController = TextEditingController(
-    text: '15',
-  );
 
   final Map<String, String> _fixedSeatStudentMap = <String, String>{};
   final List<StudentPairConstraint> _pairConstraints =
@@ -83,7 +81,6 @@ class _HomePageState extends State<HomePage> {
       _groupingMode = GroupingModeType.noGrouping;
       _pairingStrategy = PairingStrategyType.leaderHelper;
       _rankGapThreshold = 15;
-      _rankGapController.text = '15';
     });
   }
 
@@ -115,7 +112,6 @@ class _HomePageState extends State<HomePage> {
         _groupingMode = GroupingModeType.noGrouping;
         _pairingStrategy = PairingStrategyType.leaderHelper;
         _rankGapThreshold = 15;
-        _rankGapController.text = '15';
       });
       _showSnackBar(
         students.isEmpty
@@ -741,20 +737,6 @@ class _HomePageState extends State<HomePage> {
     };
   }
 
-  String _groupingModeLabel(GroupingModeType type) {
-    return switch (type) {
-      GroupingModeType.noGrouping => '不分组',
-      GroupingModeType.userDefinedGroup => '使用自定义分组',
-    };
-  }
-
-  String _pairingStrategyLabel(PairingStrategyType type) {
-    return switch (type) {
-      PairingStrategyType.leaderHelper => '优生带差生',
-      PairingStrategyType.subjectComplement => '优势学科互补',
-    };
-  }
-
   String _groupingSummary([GroupingModeType? mode]) {
     if ((mode ?? _groupingMode) == GroupingModeType.noGrouping) {
       return '不分组';
@@ -1146,7 +1128,6 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
-    _rankGapController.dispose();
     super.dispose();
   }
 
@@ -1426,130 +1407,33 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _showArrangeConfigDialog() async {
-    var groupingMode = _groupingMode;
-    var pairingStrategy = _pairingStrategy;
-    final rankGapController = TextEditingController(
-      text: _rankGapThreshold.toString(),
+    final result = await showDialog<ArrangeConfigDialogResult>(
+      context: context,
+      builder: (context) => ArrangeConfigDialog(
+        initialGroupingMode: _groupingMode,
+        initialPairingStrategy: _pairingStrategy,
+        initialRankGapThreshold: _rankGapThreshold,
+        groupingSummary: _groupingSummary,
+        onEditGroups: _showGroupEditorDialog,
+      ),
     );
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setInnerState) => AlertDialog(
-            title: const Text('排座方案'),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<GroupingModeType>(
-                    initialValue: groupingMode,
-                    decoration: const InputDecoration(
-                      labelText: '分组模式',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: GroupingModeType.values
-                        .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(_groupingModeLabel(value)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setInnerState(() => groupingMode = value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<PairingStrategyType>(
-                    initialValue: pairingStrategy,
-                    decoration: const InputDecoration(
-                      labelText: '搭配策略',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: PairingStrategyType.values
-                        .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text(_pairingStrategyLabel(value)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setInnerState(() => pairingStrategy = value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: rankGapController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '同桌名次差阈值',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  if (groupingMode == GroupingModeType.userDefinedGroup) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _groupingSummary(groupingMode),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () async {
-                            await _showGroupEditorDialog();
-                            setInnerState(() {});
-                          },
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('编辑分组'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('保存'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (confirmed != true) return;
-      final parsed = int.tryParse(rankGapController.text.trim());
-      if (parsed == null || parsed <= 0) {
-        _showSnackBar('请输入有效的名次差阈值。');
-        return;
-      }
-      if (groupingMode == GroupingModeType.userDefinedGroup &&
-          _userDefinedGroups.isEmpty) {
-        _showSnackBar('已选择自定义分组，请先点击“编辑分组”设置座位组。');
-        return;
-      }
-      setState(() {
-        _groupingMode = groupingMode;
-        _pairingStrategy = pairingStrategy;
-        _rankGapThreshold = parsed;
-        _rankGapController.text = parsed.toString();
-      });
-    } finally {
-      rankGapController.dispose();
+    if (result == null) return;
+
+    final parsed = int.tryParse(result.rankGapText.trim());
+    if (parsed == null || parsed <= 0) {
+      _showSnackBar('请输入有效的名次差阈值。');
+      return;
     }
+    if (result.groupingMode == GroupingModeType.userDefinedGroup &&
+        _userDefinedGroups.isEmpty) {
+      _showSnackBar('已选择自定义分组，请先点击“编辑分组”设置座位组。');
+      return;
+    }
+    setState(() {
+      _groupingMode = result.groupingMode;
+      _pairingStrategy = result.pairingStrategy;
+      _rankGapThreshold = parsed;
+    });
   }
 
   @override
