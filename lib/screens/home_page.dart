@@ -22,6 +22,20 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
+class _ExportWarningContext {
+  const _ExportWarningContext({
+    required this.hasAssignments,
+    required this.unassignedCount,
+    required this.unmetMessages,
+    required this.hasActiveEditingMode,
+  });
+
+  final bool hasAssignments;
+  final int unassignedCount;
+  final List<String> unmetMessages;
+  final bool hasActiveEditingMode;
+}
+
 class _HomePageState extends State<HomePage> {
   final ExcelImportService _excelService = ExcelImportService();
   final SeatExportService _exportService = const SeatExportService();
@@ -54,9 +68,7 @@ class _HomePageState extends State<HomePage> {
     return !_loading &&
         _students.isNotEmpty &&
         _layoutConfigured &&
-        !_editingLayout &&
-        !_editingFixedSeats &&
-        !_adjustingSeats;
+        !_hasActiveEditingMode;
   }
 
   bool get _canConfirmSwap {
@@ -67,32 +79,95 @@ class _HomePageState extends State<HomePage> {
     return _lastSwapAssignments != null && _lastSwapAssignments!.isNotEmpty;
   }
 
+  bool get _canToggleFixedSeatEditing {
+    return _students.isNotEmpty && !_editingLayout && !_adjustingSeats;
+  }
+
+  bool get _canAddConstraint {
+    return _students.length >= 2 && !_hasActiveEditingMode;
+  }
+
+  bool get _canToggleSeatAdjusting {
+    return _assignments.isNotEmpty;
+  }
+
+  bool get _canInteract {
+    return !_loading;
+  }
+
+  bool get _hasActiveEditingMode {
+    return _editingLayout || _editingFixedSeats || _adjustingSeats;
+  }
+
+  ArrangeConfig get _arrangeConfig {
+    return ArrangeConfig(
+      groupingMode: _groupingMode,
+      pairingStrategy: _pairingStrategy,
+      rankGapThreshold: _rankGapThreshold,
+      userDefinedGroups: _userDefinedGroups,
+    );
+  }
+
+  void _clearSwapSelection() {
+    _swapFirstStudentId = null;
+    _swapSecondStudentId = null;
+  }
+
+  void _deactivateAllEditingModes() {
+    _editingLayout = false;
+    _editingFixedSeats = false;
+    _adjustingSeats = false;
+  }
+
+  void _resetEditingAndSwapSelection() {
+    _deactivateAllEditingModes();
+    _clearSwapSelection();
+  }
+
+  void _applyArrangedAssignments(List<SeatingAssignment> assignments) {
+    _assignments = assignments;
+    _adjustingSeats = false;
+    _clearSwapSelection();
+    _lastSwapAssignments = null;
+  }
+
+  void _applyLayoutEditStart({
+    required ClassroomLayout layout,
+    required List<SeatGroup> filteredGroups,
+  }) {
+    _layout = layout;
+    _userDefinedGroups = filteredGroups;
+    _layoutConfigured = true;
+    _resetEditingAndSwapSelection();
+    _editingLayout = true;
+  }
+
+  void _applyImportedStudents(List<Student> students) {
+    _students = students;
+    _assignments = <SeatingAssignment>[];
+    _layout = const ClassroomLayout(rows: 7, cols: 8);
+    _layoutConfigured = false;
+    _resetEditingAndSwapSelection();
+    _lastSwapAssignments = null;
+    _fixedSeatStudentMap.clear();
+    _pairConstraints.clear();
+    _userDefinedGroups = <SeatGroup>[];
+    _groupingMode = GroupingModeType.noGrouping;
+    _pairingStrategy = PairingStrategyType.leaderHelper;
+    _rankGapThreshold = 15;
+  }
+
   void _resetAllState() {
     setState(() {
-      _students = <Student>[];
-      _assignments = <SeatingAssignment>[];
-      _layout = const ClassroomLayout(rows: 7, cols: 8);
+      _applyImportedStudents(<Student>[]);
       _loading = false;
-      _layoutConfigured = false;
-      _editingLayout = false;
-      _editingFixedSeats = false;
-      _adjustingSeats = false;
-      _swapFirstStudentId = null;
-      _swapSecondStudentId = null;
-      _lastSwapAssignments = null;
-      _fixedSeatStudentMap.clear();
-      _pairConstraints.clear();
-      _userDefinedGroups = <SeatGroup>[];
-      _groupingMode = GroupingModeType.noGrouping;
-      _pairingStrategy = PairingStrategyType.leaderHelper;
-      _rankGapThreshold = 15;
     });
   }
 
   Future<void> _pickAndImportExcel() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['xlsx'],
+      allowedExtensions: const ['xlsx', 'xls', 'csv'],
     );
     if (result == null || result.files.isEmpty) return;
     final filePath = result.files.single.path;
@@ -102,22 +177,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final students = await _excelService.importFromExcelPath(filePath);
       setState(() {
-        _students = students;
-        _assignments = <SeatingAssignment>[];
-        _layout = const ClassroomLayout(rows: 7, cols: 8);
-        _layoutConfigured = false;
-        _editingLayout = false;
-        _editingFixedSeats = false;
-        _adjustingSeats = false;
-        _swapFirstStudentId = null;
-        _swapSecondStudentId = null;
-        _lastSwapAssignments = null;
-        _fixedSeatStudentMap.clear();
-        _pairConstraints.clear();
-        _userDefinedGroups = <SeatGroup>[];
-        _groupingMode = GroupingModeType.noGrouping;
-        _pairingStrategy = PairingStrategyType.leaderHelper;
-        _rankGapThreshold = 15;
+        _applyImportedStudents(students);
       });
       _showSnackBar(
         students.isEmpty
@@ -157,23 +217,19 @@ class _HomePageState extends State<HomePage> {
         .toList();
 
     setState(() {
-      _layout = ClassroomLayout(
-        rows: rows,
-        cols: cols,
-        disabledSeats: filteredDisabled,
+      _applyLayoutEditStart(
+        layout: ClassroomLayout(
+          rows: rows,
+          cols: cols,
+          disabledSeats: filteredDisabled,
+        ),
+        filteredGroups: _filterGroupsForLayout(
+          _userDefinedGroups,
+          rows,
+          cols,
+          filteredDisabled,
+        ),
       );
-      _userDefinedGroups = _filterGroupsForLayout(
-        _userDefinedGroups,
-        rows,
-        cols,
-        filteredDisabled,
-      );
-      _layoutConfigured = true;
-      _editingLayout = true;
-      _editingFixedSeats = false;
-      _adjustingSeats = false;
-      _swapFirstStudentId = null;
-      _swapSecondStudentId = null;
     });
   }
 
@@ -186,7 +242,7 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('请先完成教室布局后再自动排座。');
       return;
     }
-    if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
+    if (_hasActiveEditingMode) {
       _showSnackBar('请先结束当前编辑模式后再自动排座。');
       return;
     }
@@ -214,27 +270,16 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final config = ArrangeConfig(
-      groupingMode: _groupingMode,
-      pairingStrategy: _pairingStrategy,
-      rankGapThreshold: _rankGapThreshold,
-      userDefinedGroups: _userDefinedGroups,
-    );
-
     final assignments = _arranger.arrange(
       students: _students,
       layout: _layout,
       fixedSeatStudentMap: _fixedSeatStudentMap,
       pairConstraints: _pairConstraints,
-      config: config,
+      config: _arrangeConfig,
     );
 
     setState(() {
-      _assignments = assignments;
-      _adjustingSeats = false;
-      _swapFirstStudentId = null;
-      _swapSecondStudentId = null;
-      _lastSwapAssignments = null;
+      _applyArrangedAssignments(assignments);
     });
 
     final unmet = _buildUnmetRuleMessages(_currentRuleCheck());
@@ -243,19 +288,32 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  _ExportWarningContext _buildExportWarningContext() {
+    final hasAssignments = _assignments.isNotEmpty;
+    return _ExportWarningContext(
+      hasAssignments: hasAssignments,
+      unassignedCount: _students.length - _assignments.length,
+      unmetMessages: hasAssignments
+          ? _buildUnmetRuleMessages(_currentRuleCheck())
+          : const <String>[],
+      hasActiveEditingMode: _hasActiveEditingMode,
+    );
+  }
+
   Future<bool> _confirmExportIfNeeded(String exportTarget) async {
+    final warningContext = _buildExportWarningContext();
     final warnings = <String>[];
-    if (_assignments.isEmpty) {
+    if (!warningContext.hasAssignments) {
       warnings.add('当前还没有排座结果，导出内容可能为空。');
     }
-    final unassigned = _students.length - _assignments.length;
+    final unassigned = warningContext.unassignedCount;
     if (unassigned > 0) {
       warnings.add('仍有 $unassigned 名学生尚未安排座位。');
     }
-    if (_assignments.isNotEmpty) {
-      warnings.addAll(_buildUnmetRuleMessages(_currentRuleCheck()));
+    if (warningContext.unmetMessages.isNotEmpty) {
+      warnings.addAll(warningContext.unmetMessages);
     }
-    if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
+    if (warningContext.hasActiveEditingMode) {
       warnings.add('当前仍处于编辑模式，导出结果可能不是最终版本。');
     }
     if (warnings.isEmpty) return true;
@@ -309,12 +367,12 @@ class _HomePageState extends State<HomePage> {
             ),
             ListTile(
               leading: const Icon(Icons.table_chart_outlined),
-              title: const Text('导出 CSV'),
+              title: const Text('导出 XLSX'),
               onTap: () async {
                 Navigator.of(context).pop();
-                final confirmed = await _confirmExportIfNeeded('CSV');
+                final confirmed = await _confirmExportIfNeeded('XLSX');
                 if (!confirmed) return;
-                await _exportAsCsv();
+                await _exportAsXlsx();
               },
             ),
           ],
@@ -338,17 +396,17 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _exportAsCsv() async {
+  Future<void> _exportAsXlsx() async {
     try {
-      final savePath = await _exportService.exportAsCsv(
+      final savePath = await _exportService.exportAsXlsx(
         assignments: _assignments,
         layout: _layout,
       );
       if (savePath == null) return;
       if (!mounted) return;
-      await _showExportSuccessDialog(title: 'CSV 已导出', filePath: savePath);
+      await _showExportSuccessDialog(title: 'XLSX 已导出', filePath: savePath);
     } catch (e) {
-      _showSnackBar('CSV 导出失败：$e');
+      _showSnackBar('XLSX 导出失败：$e');
     }
   }
 
@@ -507,75 +565,136 @@ class _HomePageState extends State<HomePage> {
     }
     if (_swapFirstStudentId == null) {
       setState(() {
-        _swapFirstStudentId = assignment.student.id;
-        _swapSecondStudentId = null;
+        _selectSwapFirstStudent(assignment.student.id);
       });
       return;
     }
     if (_swapFirstStudentId == assignment.student.id) {
       setState(() {
-        _swapFirstStudentId = null;
-        _swapSecondStudentId = null;
+        _clearSwapSelection();
       });
       return;
     }
     setState(() {
-      _swapSecondStudentId = assignment.student.id;
+      _selectSwapSecondStudent(assignment.student.id);
     });
+  }
+
+  void _selectSwapFirstStudent(String studentId) {
+    _clearSwapSelection();
+    _swapFirstStudentId = studentId;
+  }
+
+  void _selectSwapSecondStudent(String studentId) {
+    _swapSecondStudentId = studentId;
+  }
+
+  bool _isSeatLocked(SeatPosition seat) {
+    return _fixedSeatStudentMap.containsKey(seatKey(seat));
+  }
+
+  int _findAssignmentIndexByStudentId(
+    List<SeatingAssignment> assignments,
+    String studentId,
+  ) {
+    return assignments.indexWhere((item) => item.student.id == studentId);
+  }
+
+  bool _hasValidSwapIndices(int firstIndex, int secondIndex) {
+    return firstIndex >= 0 && secondIndex >= 0;
+  }
+
+  void _swapStudentsAtIndices(
+    List<SeatingAssignment> assignments,
+    int firstIndex,
+    int secondIndex,
+  ) {
+    final firstStudent = assignments[firstIndex].student;
+    final secondStudent = assignments[secondIndex].student;
+    assignments[firstIndex] = SeatingAssignment(
+      seat: assignments[firstIndex].seat,
+      student: secondStudent,
+    );
+    assignments[secondIndex] = SeatingAssignment(
+      seat: assignments[secondIndex].seat,
+      student: firstStudent,
+    );
+  }
+
+  bool _hasLockedSeatInSwap(
+    List<SeatingAssignment> assignments,
+    int firstIndex,
+    int secondIndex,
+  ) {
+    return _isSeatLocked(assignments[firstIndex].seat) ||
+        _isSeatLocked(assignments[secondIndex].seat);
+  }
+
+  RuleCheckResult _checkRulesForAssignments(
+    List<SeatingAssignment> assignments,
+  ) {
+    return _arranger.checkRules(
+      assignments: assignments,
+      fixedSeatStudentMap: _fixedSeatStudentMap,
+      pairConstraints: _pairConstraints,
+    );
+  }
+
+  void _applyConfirmedSwap(
+    List<SeatingAssignment> assignments,
+    List<SeatingAssignment> previousAssignments,
+  ) {
+    _assignments = assignments;
+    _lastSwapAssignments = previousAssignments;
+    _clearSwapSelection();
+  }
+
+  void _applyUndoSwap(List<SeatingAssignment> previousAssignments) {
+    _assignments = [...previousAssignments];
+    _lastSwapAssignments = null;
+    _clearSwapSelection();
   }
 
   void _confirmSwap(String firstId, String secondId) {
     final previousAssignments = [..._assignments];
     final list = [..._assignments];
-    final i = list.indexWhere((item) => item.student.id == firstId);
-    final j = list.indexWhere((item) => item.student.id == secondId);
-    if (i == -1 || j == -1) return;
+    final firstIndex = _findAssignmentIndexByStudentId(list, firstId);
+    final secondIndex = _findAssignmentIndexByStudentId(list, secondId);
+    if (!_hasValidSwapIndices(firstIndex, secondIndex)) return;
 
-    final firstSeatKey = seatKey(list[i].seat);
-    final secondSeatKey = seatKey(list[j].seat);
-    if (_fixedSeatStudentMap.containsKey(firstSeatKey) ||
-        _fixedSeatStudentMap.containsKey(secondSeatKey)) {
+    final hasLockedSeat = _hasLockedSeatInSwap(list, firstIndex, secondIndex);
+    if (hasLockedSeat) {
       _showSnackBar('固定座位不能参与手动换座。');
       return;
     }
 
-    final firstStudent = list[i].student;
-    final secondStudent = list[j].student;
-    list[i] = SeatingAssignment(seat: list[i].seat, student: secondStudent);
-    list[j] = SeatingAssignment(seat: list[j].seat, student: firstStudent);
+    _swapStudentsAtIndices(list, firstIndex, secondIndex);
 
-    final ruleCheck = _arranger.checkRules(
-      assignments: list,
-      fixedSeatStudentMap: _fixedSeatStudentMap,
-      pairConstraints: _pairConstraints,
-    );
+    final ruleCheck = _checkRulesForAssignments(list);
+
     if (!ruleCheck.allSatisfied) {
-      final summary = _buildUnmetRuleMessages(ruleCheck).take(2).join('；');
+      final summary = _buildUnmetRuleSummary(ruleCheck);
       _showSnackBar('换座后会破坏当前规则：$summary');
       return;
     }
 
     setState(() {
-      _assignments = list;
-      _lastSwapAssignments = previousAssignments;
-      _swapFirstStudentId = null;
-      _swapSecondStudentId = null;
+      _applyConfirmedSwap(list, previousAssignments);
     });
   }
 
   void _applyPendingSwap() {
-    if (_canConfirmSwap) {
-      _confirmSwap(_swapFirstStudentId!, _swapSecondStudentId!);
-    }
+    final firstId = _swapFirstStudentId;
+    final secondId = _swapSecondStudentId;
+    if (firstId == null || secondId == null) return;
+    _confirmSwap(firstId, secondId);
   }
 
   void _undoLastSwap() {
-    if (!_canUndoLastSwap) return;
+    final previousAssignments = _lastSwapAssignments;
+    if (previousAssignments == null || previousAssignments.isEmpty) return;
     setState(() {
-      _assignments = [..._lastSwapAssignments!];
-      _lastSwapAssignments = null;
-      _swapFirstStudentId = null;
-      _swapSecondStudentId = null;
+      _applyUndoSwap(previousAssignments);
     });
   }
 
@@ -709,11 +828,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   RuleCheckResult _currentRuleCheck() {
-    return _arranger.checkRules(
-      assignments: _assignments,
-      fixedSeatStudentMap: _fixedSeatStudentMap,
-      pairConstraints: _pairConstraints,
-    );
+    return _checkRulesForAssignments(_assignments);
   }
 
   List<String> _buildUnmetRuleMessages(RuleCheckResult ruleCheck) {
@@ -744,6 +859,14 @@ class _HomePageState extends State<HomePage> {
       messages.add(message);
     }
     return messages;
+  }
+
+  // ignore: unused_element
+  String _buildUnmetRuleSummary(
+    RuleCheckResult ruleCheck, {
+    int maxMessages = 2,
+  }) {
+    return _buildUnmetRuleMessages(ruleCheck).take(maxMessages).join('ï¼›');
   }
 
   Map<String, SeatMarkType> _buildSeatMarkMap(RuleCheckResult ruleCheck) {
@@ -1006,7 +1129,7 @@ class _HomePageState extends State<HomePage> {
       _showSnackBar('请先完成教室布局后再编辑分组。');
       return null;
     }
-    if (_editingLayout || _editingFixedSeats || _adjustingSeats) {
+    if (_hasActiveEditingMode) {
       _showSnackBar('请先结束当前编辑模式后再编辑分组。');
       return null;
     }
@@ -1058,6 +1181,45 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  Future<void> _toggleLayoutEditing() async {
+    if (_editingLayout) {
+      setState(() => _editingLayout = false);
+      return;
+    }
+    await _startEditLayout();
+  }
+
+  void _activateFixedSeatEditingMode() {
+    _resetEditingAndSwapSelection();
+    _editingFixedSeats = true;
+  }
+
+  void _activateSeatAdjustingMode() {
+    _resetEditingAndSwapSelection();
+    _adjustingSeats = true;
+  }
+
+  void _toggleFixedSeatEditing() {
+    setState(() {
+      if (_editingFixedSeats) {
+        _editingFixedSeats = false;
+        return;
+      }
+      _activateFixedSeatEditingMode();
+    });
+  }
+
+  void _toggleSeatAdjusting() {
+    setState(() {
+      if (_adjustingSeats) {
+        _adjustingSeats = false;
+        _clearSwapSelection();
+        return;
+      }
+      _activateSeatAdjustingMode();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final ruleCheck = _currentRuleCheck();
@@ -1078,80 +1240,46 @@ class _HomePageState extends State<HomePage> {
                   runSpacing: 8,
                   children: [
                     ElevatedButton.icon(
-                      onPressed: _loading ? null : _pickAndImportExcel,
+                      onPressed: _canInteract ? _pickAndImportExcel : null,
                       icon: const Icon(Icons.upload_file),
                       label: const Text('导入 Excel'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _loading ? null : _resetAllState,
+                      onPressed: _canInteract ? _resetAllState : null,
                       icon: const Icon(Icons.refresh),
                       label: const Text('重置'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _loading
-                          ? null
-                          : () async {
-                              if (_editingLayout) {
-                                setState(() => _editingLayout = false);
-                              } else {
-                                await _startEditLayout();
-                              }
-                            },
+                      onPressed: _canInteract ? _toggleLayoutEditing : null,
                       icon: const Icon(Icons.grid_on),
                       label: Text(_editingLayout ? '完成布局' : '编辑布局'),
                     ),
                     OutlinedButton.icon(
-                      onPressed:
-                          _students.isEmpty || _editingLayout || _adjustingSeats
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _editingFixedSeats = !_editingFixedSeats;
-                                    if (_editingFixedSeats) {
-                                      _editingLayout = false;
-                                      _adjustingSeats = false;
-                                      _swapFirstStudentId = null;
-                                      _swapSecondStudentId = null;
-                                    }
-                                  });
-                                },
+                      onPressed: _canToggleFixedSeatEditing
+                          ? _toggleFixedSeatEditing
+                          : null,
                       icon: const Icon(Icons.push_pin_outlined),
                       label: Text(_editingFixedSeats ? '完成固定座位' : '固定座位'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _students.length < 2 ||
-                              _editingLayout ||
-                              _editingFixedSeats ||
-                              _adjustingSeats
-                          ? null
-                          : _showAddConstraintDialog,
+                      onPressed:
+                          _canAddConstraint ? _showAddConstraintDialog : null,
                       icon: const Icon(Icons.link),
                       label: const Text('添加约束'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _loading ? null : _showArrangeConfigDialog,
+                      onPressed: _canInteract ? _showArrangeConfigDialog : null,
                       icon: const Icon(Icons.tune),
                       label: const Text('排座方案'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _loading ? null : _showStudentListDialog,
+                      onPressed: _canInteract ? _showStudentListDialog : null,
                       icon: const Icon(Icons.list_alt_outlined),
                       label: const Text('学生列表'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _assignments.isEmpty
-                          ? null
-                          : () {
-                              setState(() {
-                                _adjustingSeats = !_adjustingSeats;
-                                if (_adjustingSeats) {
-                                  _editingLayout = false;
-                                  _editingFixedSeats = false;
-                                }
-                                _swapFirstStudentId = null;
-                                _swapSecondStudentId = null;
-                              });
-                            },
+                      onPressed:
+                          _canToggleSeatAdjusting ? _toggleSeatAdjusting : null,
                       icon: const Icon(Icons.swap_horiz),
                       label: Text(_adjustingSeats ? '完成换座' : '手动换座'),
                     ),
@@ -1161,7 +1289,7 @@ class _HomePageState extends State<HomePage> {
                       label: const Text('自动排座'),
                     ),
                     FilledButton.icon(
-                      onPressed: _loading ? null : _showExportOptions,
+                      onPressed: _canInteract ? _showExportOptions : null,
                       icon: const Icon(Icons.download),
                       label: const Text('导出'),
                     ),

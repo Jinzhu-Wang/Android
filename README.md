@@ -1,48 +1,51 @@
-﻿# 教师排座助手（Flutter）
+# 教师排座助手（Flutter）
 
 ## 1. 项目简介
 
-本项目是一个 Flutter 实现的教师排座工具，用于把学生成绩数据、教室座位布局、固定座位和学生关系约束组合起来，生成可检查、可手动调整、可导出的座位方案。
+教师排座助手是一个面向班级座位编排场景的 Flutter 应用。它把学生成绩、排名、教室座位布局、固定座位和学生关系约束组合起来，生成一个可检查、可微调、可导出的排座结果。
 
-典型使用场景：
+典型使用流程如下：
 
 1. 教师从 Excel 导入学生名单、排名、总分和各科成绩。
 2. 配置教室行列数，并标记不可用座位。
-3. 可选设置固定座位、特殊学生关系约束和排座策略。
-4. 执行自动排座，查看规则诊断与同桌名次差、小组均衡信息。
-5. 如需微调，进入手动换座模式；最终导出图片或 CSV。
+3. 选择排座策略，按需要设置固定座位和特殊约束。
+4. 执行自动排座，查看规则诊断和结果分析。
+5. 如有需要，手动换座微调。
+6. 导出图片或 CSV 作为最终座位表。
+
+这个项目不是展示型应用，而是一个规则驱动的排座工具。README 的重点是说明业务规则、算法流程、数据结构和当前代码组织方式。
 
 ## 2. 核心功能概览
 
 ### 数据导入
 
-- 做了什么：通过 `ExcelImportService` 读取 `.xlsx` 文件的第一个工作表，识别姓名、排名、总分和学科成绩列，生成 `Student` 列表。
-- 为什么需要：排座算法依赖学生身份、成绩和排名来完成强弱搭配、学科互补和名次差控制。
+- 做了什么：通过 `ExcelImportService` 读取 `.xlsx` 文件第一个工作表，识别姓名、排名、总分和学科成绩列，生成 `Student` 列表。
+- 为什么需要：排座逻辑依赖学生身份、成绩和排名进行强弱搭配、学科互补、名次差控制和结果诊断。
 
 ### 排座配置
 
-- 做了什么：在首页配置教室布局、不可用座位、排座方案、同桌名次差阈值和自定义分组。
-- 为什么需要：真实教室中可能存在过道、空位、单人座、讲台边界和教师指定区域，算法需要在这些结构约束内排座。
+- 做了什么：配置教室行列数、不可用座位、分组模式、搭配策略、同桌名次差阈值和自定义分组。
+- 为什么需要：真实教室通常存在空位、过道、单人位、边角位等结构限制，算法必须在真实座位边界内工作。
 
 ### 排座算法
 
-- 做了什么：`SeatArranger` 负责建立固定座位、可用座位、分组、学生画像、搭配策略和约束优化，最终输出座位分配。
-- 为什么需要：排座不只是按成绩排序填座位，还要同时考虑同桌搭配、小组均衡、固定座位、特殊学生关系和名次差。
+- 做了什么：`SeatArranger` 负责预处理固定座位、整理可用座位、构建学生画像、按策略配对、分配座位，并调用约束优化器做局部优化。
+- 为什么需要：排座不是简单排序填空，而是同时满足“固定位置、关系约束、名次差、分组均衡、同桌策略”的组合问题。
 
 ### 约束规则
 
 - 做了什么：支持固定座位和学生两两关系约束，包括必须相邻、不能相邻、必须同桌、必须前后排、避免同桌、避免前后排。
-- 为什么需要：教师通常需要处理个别学生的行为、视力、帮扶、冲突或家长沟通要求，这些规则必须可表达、可诊断。
+- 为什么需要：老师往往需要表达视力、行为管理、帮扶、冲突隔离等现实要求。
 
 ### 手动调整
 
-- 做了什么：首页支持进入手动换座模式，点击两名已安排座位的学生后确认换座；换座前会重新校验当前规则。
-- 为什么需要：自动排座不能覆盖所有现实判断，教师需要在不破坏关键规则的前提下做局部微调。
+- 做了什么：支持在自动排座后进入手动换座模式，选中两名学生交换座位，并在换座前重新检查规则。
+- 为什么需要：自动排座解决的是大部分规则，老师仍然需要保留最后的人工判断权。
 
 ### 导出结果
 
-- 做了什么：通过 `SeatExportService` 支持导出座位图图片和 CSV。导出前会检查空结果、未安排学生、规则未满足和编辑状态。
-- 为什么需要：教师需要把最终座位表保存、打印或分发给班级管理相关人员。
+- 做了什么：支持导出座位图图片和 CSV；导出前会提醒空结果、未安排学生、未满足规则和当前仍在编辑状态。
+- 为什么需要：方便打印、存档、转发给班干部或在家校沟通中使用。
 
 ## 3. 业务流程
 
@@ -50,450 +53,559 @@
 
 - 输入：用户选择的 `.xlsx` 文件路径。
 - 输出：`List<Student>`。
-- 关键状态变化：导入成功后重置已有排座结果、教室配置状态、固定座位、特殊约束、自定义分组和排座策略。
-- 可能失败：未选择文件、文件路径为空、Excel 无工作表、数据少于表头加一行、未识别姓名列、无有效成绩数据、文件解析异常。
+- 关键状态变化：导入成功后会清空旧排座结果、固定座位、特殊约束、自定义分组和当前布局配置状态。
+- 可能失败：
+  - 未选择文件
+  - 文件路径为空
+  - Excel 没有有效工作表
+  - 无法识别姓名列
+  - 没有任何可用学生数据
+  - 文件解析异常
 
 ### 2. 数据解析
 
-- 输入：Excel 第一个工作表的表头和数据行。
-- 输出：带 `id`、`name`、`scores`、`rank` 的学生对象。
-- 关键状态变化：如果排名缺失，导入服务会根据总分或各科总和补排名。
-- 可能失败：成绩单元格无法解析为数字、姓名为空的行会被跳过、无成绩的学生会被跳过。
+- 输入：Excel 表头和数据行。
+- 输出：包含 `id / name / scores / rank` 的学生对象。
+- 关键状态变化：
+  - 如果没有显式排名，导入逻辑会根据总分或各科总和补排名。
+  - 总分与学科成绩都会保留在 `scores` 中。
+- 可能失败：
+  - 姓名为空的行会被跳过
+  - 无法解析为数字的成绩会被忽略
+  - 缺少必要字段会抛出 `ExcelImportException`
 
 ### 3. 配置教室
 
-- 输入：行数、列数、不可用座位。
-- 输出：`ClassroomLayout(rows, cols, disabledSeats)`。
-- 关键状态变化：设置布局后进入布局编辑状态；缩小行列时会过滤越界的不可用座位和自定义分组座位。
-- 可能失败：行列数为空、非数字或小于等于 0。
+- 输入：教室行数、列数、不可用座位。
+- 输出：`ClassroomLayout`。
+- 关键状态变化：
+  - 配置成功后进入“布局已配置”状态
+  - 行列缩小时，会清理越界的不可用座位和越界的自定义分组座位
+- 可能失败：
+  - 行列数为空
+  - 行列数不是正整数
 
 ### 4. 设置规则
 
-- 输入：固定座位映射、学生关系约束、分组模式、搭配策略、名次差阈值、自定义分组。
-- 输出：`fixedSeatStudentMap`、`pairConstraints`、`ArrangeConfig`。
-- 关键状态变化：固定座位占用后算法会跳过该学生和座位；自定义分组会影响座位分配和小组均衡优化。
-- 可能失败：当前处于布局编辑、固定座位编辑或手动换座时，部分配置入口会被阻止；自定义分组为空时不能以自定义分组模式自动排座。
+- 输入：
+  - 固定座位
+  - 特殊约束
+  - 分组模式
+  - 搭配策略
+  - 名次差阈值
+  - 自定义分组
+- 输出：
+  - 固定座位映射
+  - `List<StudentPairConstraint>`
+  - `ArrangeConfig`
+- 关键状态变化：
+  - 固定座位会锁定学生和目标座位
+  - 自定义分组会影响座位分组和组间均衡
+  - 特殊约束会参与排座前校验、排座后优化和规则诊断
+- 可能失败：
+  - 在编辑模式下尝试进入其他互斥操作
+  - 自定义分组模式下未设置分组
+  - 约束冲突
 
 ### 5. 执行排座
 
 - 输入：学生列表、教室布局、固定座位、特殊约束、排座配置。
-- 输出：`List<SeatingAssignment>` 或 `ArrangeResult`。
-- 关键状态变化：生成新的 `_assignments`；退出手动换座状态；清空上一次可撤销换座快照。
-- 可能失败：学生为空、未配置布局、当前处于编辑模式、可用座位少于学生人数、自定义分组未设置。
+- 输出：`List<SeatingAssignment>`。
+- 关键状态变化：
+  - 更新 `_assignments`
+  - 退出手动换座模式
+  - 清空上一次可撤销换座记录
+- 可能失败：
+  - 没有学生
+  - 布局未配置
+  - 当前仍处于某种编辑状态
+  - 可用座位少于学生人数
+  - 自定义分组为空
+  - 排座前约束校验不通过
 
 ### 6. 规则校验
 
-- 输入：当前座位分配、固定座位映射、学生关系约束。
-- 输出：`RuleCheckResult`，包含固定座位状态、特殊约束状态和未满足规则消息。
-- 关键状态变化：不直接修改排座结果；用于结果诊断、导出提醒和手动换座拦截。
-- 可能失败或异常：规则本身可能互相冲突，算法会尽量优化，但无法保证所有规则都满足。
+- 输入：当前排座结果、固定座位映射、特殊约束。
+- 输出：`RuleCheckResult`。
+- 关键状态变化：不修改排座结果，只生成规则状态和未满足原因。
+- 可能失败或异常：
+  - 配置本身存在冲突
+  - 约束可表达，但在当前布局下无法全部满足
 
 ### 7. 手动调整
 
-- 输入：两名已安排座位的学生。
-- 输出：换座后的 `List<SeatingAssignment>`。
-- 关键状态变化：确认换座成功后保存上一次座位列表，用于撤销最近一次换座。
-- 可能失败：点击空座、选择固定座位学生、换座后破坏当前规则。
+- 输入：两名已分配座位的学生。
+- 输出：交换座位后的 `List<SeatingAssignment>`。
+- 关键状态变化：
+  - 成功换座后保留上一版结果，支持撤销最近一次换座
+  - 换座选择状态在确认或撤销后清空
+- 可能失败：
+  - 点击空座位
+  - 固定座位学生参与换座
+  - 换座会破坏当前规则
 
 ### 8. 导出结果
 
-- 输入：当前座位分配和教室布局。
-- 输出：图片保存结果或 CSV 文件保存路径。
+- 输入：当前座位结果和教室布局。
+- 输出：图片导出结果或 CSV 文件路径。
 - 关键状态变化：不修改业务数据。
-- 可能失败：截图失败、相册保存失败、CSV 保存取消、临时文件写入或系统文件保存失败。
+- 可能失败：
+  - 截图失败
+  - 相册保存失败
+  - CSV 保存取消
+  - 临时文件创建失败
 
 ## 4. 数据模型说明
 
+核心模型位于 [student_models.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/models/student_models.dart)。
+
 ### Student
 
-定义位置：`lib/models/student_models.dart`
-
-- `id`：学生唯一标识。当前 Excel 导入使用 `姓名_行号` 生成。
+- `id`：学生唯一标识，当前导入阶段通常按“姓名 + 行号”生成。
 - `name`：学生姓名。
-- `scores`：`List<SubjectScore>`，包含学科成绩，也可能包含 `subject == '总分'` 的总分项。
-- `rank`：可选排名。缺失时导入阶段会根据成绩补齐。
-- `averageScore`：所有 `scores` 的平均值，注意它不区分总分和学科成绩，算法总分应使用 `studentTotalScore`。
+- `scores`：`List<SubjectScore>`，包含总分和各科成绩。
+- `rank`：可选排名。
+
+关系：
+
+- `Student` 是排座主对象。
+- 一个学生在最终结果中最多对应一个 `SeatPosition`。
+
+### SubjectScore
+
+- `subject`：学科名称，例如“语文”“数学”“英语”“总分”。
+- `score`：对应分数。
 
 ### Seat / SeatPosition
 
-- `SeatPosition(row, col)`：座位坐标，`row` 和 `col` 均为 0 基索引。
-- `SeatingAssignment(seat, student)`：一个学生占用一个座位。
-- 座位字符串 key 通常为 `row-col`，由 `seat_utils.dart` 中的 `seatKey` 和 `seatFromKey` 处理。
+- `row`：0 基行索引。
+- `col`：0 基列索引。
 
-### Classroom / ClassroomLayout
+关系：
 
-- `rows`：教室行数。
-- `cols`：教室列数。
-- `disabledSeats`：不可用座位列表。算法不会给这些座位分配学生。
+- `SeatPosition` 是所有座位相关逻辑的基础坐标。
+
+### SeatingAssignment
+
+- `seat`：目标座位。
+- `student`：坐在该座位的学生。
+
+关系：
+
+- 表示“学生 -> 座位”的最终分配结果。
+
+### ClassroomLayout
+
+- `rows`：教室总行数。
+- `cols`：教室总列数。
+- `disabledSeats`：不可用座位列表。
+
+关系：
+
+- 决定算法可以使用的全部座位边界。
 
 ### Constraint
 
-- `StudentPairConstraint`：两名学生之间的关系约束。
-- `PairConstraintType`：约束类型，包含相邻、同桌、前后排和避免类规则。
-- 固定座位不是单独模型，当前使用 `Map<String, String>` 表示，key 为座位 `row-col`，value 为学生 `id`。
+约束模型位于 [constraint_models.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/core/constraint_models.dart)。
+
+- `StudentPairConstraint.studentAId`
+- `StudentPairConstraint.studentBId`
+- `StudentPairConstraint.type`
+
+`PairConstraintType` 包含：
+
+- `mustAdjacent`
+- `cannotAdjacent`
+- `mustDeskMate`
+- `mustFrontBack`
+- `avoidDeskMate`
+- `avoidFrontBack`
+
+关系：
+
+- 描述两名学生之间的相对位置要求。
+
+### SeatGroup
+
+位于 [arrange_models.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/core/arrange_models.dart)。
+
+- `groupId`：分组 id
+- `seats`：组内座位列表
+
+关系：
+
+- 用于控制分组排座和组间均衡。
 
 ### ArrangementResult / ArrangeResult
 
-- `assignments`：最终学生到座位的分配。
-- `groups`：本次排座使用的座位分组。
-- `deskMatePairs`：根据最终座位结果推导出的同桌学生 id 对。
-- `studentToSeat`：派生映射，便于按学生 id 查座位。
+位于 [arrange_models.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/core/arrange_models.dart)。
 
-数据关系：
-
-- `Student` 是排座主体。
-- `ClassroomLayout` 提供所有可用座位边界。
-- `SeatGroup` 对可用座位做逻辑分组。
-- `StudentPairConstraint` 和固定座位映射约束 `Student` 与 `SeatPosition` 的组合。
-- `ArrangeResult` 汇总最终座位图和诊断所需的派生信息。
+- `assignments`：最终分配
+- `groups`：本次使用的座位分组
+- `deskMatePairs`：最终同桌对
+- `studentToSeat`：学生 id 到座位的派生映射
 
 ## 5. 排座算法说明
 
+核心入口位于 [seat_arranger.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/seat_arranger.dart)。
+
 ### 输入
 
-- 学生列表：`List<Student>`。
-- 教室布局：`ClassroomLayout`，包含行列和不可用座位。
-- 固定座位：`Map<String, String>`，座位 key 到学生 id。
-- 约束规则：`List<StudentPairConstraint>`。
-- 分组策略：`ArrangeConfig.groupingMode` 和 `userDefinedGroups`。
-- 搭配策略：`ArrangeConfig.pairingStrategy`。
-- 同桌名次差阈值：`ArrangeConfig.rankGapThreshold`。
+- 学生列表：`List<Student>`
+- 教室布局：`ClassroomLayout`
+- 固定座位：`Map<String, String>`，key 为 `row-col`
+- 约束规则：`List<StudentPairConstraint>`
+- 分组策略：`GroupingModeType`
+- 搭配策略：`PairingStrategyType`
+- 名次差阈值：`rankGapThreshold`
 
 ### 核心流程
 
-1. 数据预处理
-   - 建立 `studentsById`。
-   - 过滤非法固定座位：无效座位、不可用座位、不存在学生、同一学生重复固定时，只保留可处理项。
-   - 构建可用座位列表，跳过 `disabledSeats`。
-   - 对未被固定的学生构建 `StudentProfile`。
+#### 1. 数据预处理
 
-2. 学生成绩与画像
-   - 总分通过 `studentTotalScore` 统一计算：优先使用 `subject == '总分'`，否则累加非总分学科，最后按 `rank` 兜底。
-   - 识别语文、数学、外语成绩别名。
-   - 根据排序位置划分 `strong`、`middle`、`weak`。
-   - 推导最强学科和最弱学科，用于学科互补策略。
+- 建立学生索引
+- 过滤无效固定座位
+- 构建可用座位列表
+- 为未固定学生构建 `StudentProfile`
+- 统一通过 `studentTotalScore` 计算总分排序口径
 
-3. 分组
-   - `NoGroupingMode`：所有可用座位放入一个 `all` 分组。
-   - `UserDefinedGroupingMode`：使用用户定义分组；越界、不可用、重复座位会被过滤；未纳入分组的座位会进入 `ungrouped`。
+#### 2. 分组
 
-4. 搭配
-   - `LeaderHelperStrategy`：优先做“优生带帮扶”搭配，倾向在名次差阈值内选择差距较大的组合。
-   - `SubjectComplementStrategy`：优先让强弱学科互补，同时仍考虑名次差阈值。
-   - 固定座位学生和固定座位从搭配阶段剔除，避免被重复安排。
+- `NoGroupingMode`：所有可用座位视为一个组
+- `UserDefinedGroupingMode`：按用户自定义座位组排座；未覆盖的座位进入兜底组
 
-5. 分配座位
-   - 策略先形成学生对，再按同桌座位对填入。
-   - 单人剩余座位或单数学生会按排序填入剩余座位。
-   - 多分组场景下会把学生对分散到各组，尽量兼顾组间均衡。
+#### 3. 搭配（pairing）
 
-6. 应用约束优化
-   - `FixedSeatOptimizer`：保持固定座位优先，并按座位顺序整理结果。
-   - `GroupBalanceOptimizer`：尝试通过非固定座位学生交换降低组间平均成绩差，同时不降低名次差评分。
-   - `ScoreGapOptimizer`：尝试交换非固定座位学生，降低同桌名次差超过阈值的惩罚。
-   - `SpecialRuleOptimizer`：针对学生关系约束做局部交换搜索，评分优先级为特殊规则、名次差、小组均衡。
+- `LeaderHelperStrategy`：倾向“强带弱”
+- `SubjectComplementStrategy`：倾向“优势学科互补”
+- 同时受名次差阈值约束影响
 
-7. 生成结果
-   - 按座位顺序排序 `assignments`。
-   - 生成 `deskMatePairs`。
-   - 返回 `ArrangeResult` 或兼容旧接口的 `List<SeatingAssignment>`。
+#### 4. 分配座位
+
+- 固定座位先落位
+- 非固定学生按配对结果填入同桌位
+- 剩余学生按剩余座位补位
+
+#### 5. 应用约束优化
+
+优化器位于 [constraint_optimizer.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/constraints/constraint_optimizer.dart)。
+
+- 固定座位整理
+- 组间均衡优化
+- 同桌名次差优化
+- 特殊规则局部交换优化
+
+#### 6. 生成结果
+
+- 输出最终 `assignments`
+- 生成同桌对
+- 生成学生到座位映射
 
 ### 输出
 
-- 学生到座位映射：`SeatingAssignment` 列表和 `ArrangeResult.studentToSeat`。
-- 规则诊断信息：通过 `SeatArranger.checkRules` 生成 `RuleCheckResult`，包含未满足规则消息、固定座位状态、学生关系约束状态。
+- 学生 -> 座位映射：`List<SeatingAssignment>`
+- 规则诊断信息：`RuleCheckResult`
 
 ### 当前算法特点
 
-- 类型：启发式、规则驱动、局部搜索优化。
-- 优点：可解释，便于添加约束和测试；固定座位、名次差、小组均衡、特殊规则都有明确阶段。
-- 限制：不是全局最优求解器；当规则互相冲突或座位结构过于受限时，只能尽量优化并给出诊断。
+- 启发式
+- 规则驱动
+- 局部交换优化
+- 强调可解释性，不追求严格全局最优
 
 ## 6. 约束规则体系
 
 ### 固定座位
 
 - 含义：指定某个学生必须坐在某个座位。
-- 作用阶段：排座前构建固定分配；排座中锁定座位；排座后诊断；手动换座时禁止固定座位参与。
-- 是否可能冲突：可能。比如固定到不可用座位、同一学生固定多个座位、固定座位与必须同桌规则冲突。
+- 作用阶段：排座前、排座中、排座后。
+- 是否可能冲突：是，例如固定在不可用座位、与必须同桌规则冲突。
 
 ### 必须相邻
 
 - 含义：两名学生必须是同桌或前后排。
-- 作用阶段：排座后优化和规则诊断。
-- 是否可能冲突：可能。比如两人被固定在不相邻座位，或同时存在不能相邻规则。
+- 作用阶段：排座后优化、排座后诊断。
+- 是否可能冲突：是。
 
 ### 不能相邻
 
 - 含义：两名学生不能同桌，也不能前后排。
-- 作用阶段：排座后优化和规则诊断。
-- 是否可能冲突：可能。比如同时设置必须同桌、必须前后排或固定座位造成相邻。
+- 作用阶段：排座后优化、排座后诊断。
+- 是否可能冲突：是。
 
 ### 必须同桌
 
 - 含义：两名学生必须在同一行相邻列。
-- 作用阶段：排座后优化和规则诊断。
-- 是否可能冲突：可能。比如同一学生参与多个必须同桌规则，或教室结构没有足够相邻座位。
+- 作用阶段：排座后优化、排座后诊断。
+- 是否可能冲突：是。
 
 ### 必须前后排
 
 - 含义：两名学生必须在同一列相邻行。
-- 作用阶段：排座后优化和规则诊断。
-- 是否可能冲突：可能。比如固定座位不在前后关系，或同时设置避免前后排。
+- 作用阶段：排座后优化、排座后诊断。
+- 是否可能冲突：是。
 
 ### 避免同桌
 
-- 含义：两名学生不能成为同桌，但允许前后排或其他非同桌关系。
-- 作用阶段：排座后优化和规则诊断。
-- 是否可能冲突：可能。比如同时设置必须同桌。
+- 含义：两名学生不能成为同桌。
+- 作用阶段：排座后优化、排座后诊断。
+- 是否可能冲突：是。
 
 ### 避免前后排
 
-- 含义：两名学生不能成为前后排，但允许同桌或其他非前后关系。
-- 作用阶段：排座后优化和规则诊断。
-- 是否可能冲突：可能。比如同时设置必须前后排。
+- 含义：两名学生不能成为前后排。
+- 作用阶段：排座后优化、排座后诊断。
+- 是否可能冲突：是。
 
 ### 名次差阈值
 
-- 含义：控制同桌两人的名次差。当前优化器会对超过阈值的同桌组合施加惩罚。
-- 作用阶段：搭配阶段和排座后优化阶段。
-- 是否可能冲突：可能。固定座位、特殊关系和座位数量可能导致无法完全满足阈值。
+- 含义：尽量控制同桌两人的名次差不超过阈值。
+- 作用阶段：搭配阶段、排座后优化阶段。
+- 是否可能冲突：是，常与固定座位和特殊关系约束竞争。
 
-### 分组策略与搭配策略
+### 分组策略
 
-- 不分组：所有可用座位作为一个整体处理。
-- 自定义分组：按教师划定的座位组处理，并做组间均衡诊断。
-- 优生带帮扶：优先在名次差阈值内构建强弱搭配。
-- 学科优势互补：优先匹配最强/最弱学科互补的学生，同时兼顾名次差。
-- 作用阶段：分组在排座前；搭配在排座中；均衡优化在排座后。
-- 是否可能冲突：可能。过小分组、单座、固定座位过多会降低搭配策略发挥空间。
+- 优生带帮扶：更倾向强弱搭配。
+- 学科优势互补：更倾向学科互补。
+- 自定义分组：让座位按老师指定区域进行排座。
+
+作用阶段：
+
+- 排座前配置
+- 排座中分组、搭配和组间均衡
+
+是否可能冲突：
+
+- 是，例如自定义分组边界过窄，会降低特殊规则满足率。
 
 ## 7. Excel 导入规则
 
+导入逻辑位于 [excel_import_service.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/services/excel_import_service.dart)。
+
 ### 支持字段
 
-- 姓名列：`姓名`、`name`、`学生`。
-- 排名列：`排名`、`rank`、`名次`。
-- 总分列：`总分`、`总成绩`、`总计`。
-- 学科列：未被识别为班级信息、姓名、排名、总分等固定字段的列，会作为学科成绩列处理。
+- 姓名
+- 排名
+- 总分
+- 各科成绩
 
 ### 自动识别逻辑
 
-- 读取第一个工作表。
-- 第 1 行作为表头。
-- 表头会执行 trim、小写和去空格处理后再匹配。
-- 姓名为空的行跳过。
-- 成绩无法转成数字的单元格不会加入 `scores`。
-- 没有任何有效成绩的学生会被跳过。
+- 通过表头关键字识别姓名列、排名列、总分列
+- 其余可解析数值的成绩列作为学科成绩
+- 默认读取第一个工作表
 
 ### 排序优先级
 
-- 导入阶段补排名：如果存在总分列，按总分降序；否则按各科成绩总和降序。
-- 算法阶段总分：`studentTotalScore` 优先读取 `总分`，没有总分时累加非总分学科，再根据 `rank` 兜底。
-- 这避免了“总分 + 各科”被重复计入排座评分。
+导入补排名时的优先级如下：
 
-### 异常情况处理
+1. 总分
+2. 各科总和
+3. 原始排名
 
-- Excel 文件没有工作表：抛出 `ExcelImportException`。
-- 数据行不足：提示至少需要表头和一行学生数据。
-- 无姓名列：提示检查 Excel 表头。
-- 无有效学生成绩：提示没有识别到有效数据。
-- 单元格读取异常：提示具体行列位置。
+### 异常处理
+
+- 缺少姓名列：抛出 `ExcelImportException`
+- 无工作表：抛出异常
+- 数据不足：抛出异常
+- 空姓名行：跳过
+- 非数字成绩：忽略该单元格
+- 无有效学生：抛出异常
 
 ## 8. 规则诊断机制
 
-规则诊断由 `SeatArranger.checkRules` 提供，UI 层通过 `_currentRuleCheck` 和 `_buildUnmetRuleMessages` 转换为用户可读提示。
+### 什么时候检测
 
-检测时机：
+- 自动排座完成后
+- 手动换座前
+- 导出前
 
-- 自动排座后：如果存在未满足规则，弹出规则提醒。
-- 结果诊断面板：展示同桌数量、无同桌人数、名次差阈值、最大差距、规则提醒和小组概览。
-- 手动换座确认前：如果换座后破坏规则，则阻止换座并提示。
-- 导出前：如果存在空结果、未安排学生、规则未满足或仍处于编辑状态，会弹出确认提醒。
+### 如何提示用户
+
+- 自动排座后：通过弹窗提示部分未满足规则
+- 手动换座：若换座会破坏规则，则直接拦截
+- 导出前：弹出提醒，列出风险项
+
+### 阻塞性错误 vs 警告
 
 阻塞性错误：
 
-- 自动排座前：未导入学生、未配置布局、正在编辑、可用座位不足、自定义分组为空。
-- 手动换座：空座、固定座位参与换座、换座后规则不满足。
-- 导入：文件结构或数据无法满足最低要求。
+- 学生为空
+- 布局未配置
+- 当前处于编辑模式
+- 可用座位不足
+- 排座前约束校验失败
 
-警告或确认类问题：
+警告：
 
-- 自动排座后存在未满足规则：提示，但保留当前结果。
-- 导出前存在未满足规则、未安排学生或仍处于编辑模式：提示用户确认后可继续导出。
+- 仍有未安排学生
+- 排座结果存在未满足规则
+- 当前仍处于编辑状态但用户仍想导出
 
 ## 9. 手动换座逻辑
 
-换座流程：
+### 换座流程
 
-1. 用户点击“手动换座”进入调整模式。
-2. 点击第一名已安排座位的学生，记录 `_swapFirstStudentId`。
-3. 点击第二名不同学生，记录 `_swapSecondStudentId`。
-4. 点击“确认换座”后，临时交换两名学生的座位。
-5. 调用 `checkRules` 校验固定座位和特殊学生关系。
-6. 校验通过则提交换座，并保存换座前的 `_lastSwapAssignments`。
+1. 进入手动换座模式
+2. 选择第一名学生
+3. 选择第二名学生
+4. 检查是否涉及固定座位
+5. 模拟交换并重新做规则校验
+6. 校验通过后应用交换
 
-规则校验：
+### 如何校验规则
 
-- 固定座位不能参与换座。
-- 换座后如果破坏当前特殊约束或固定座位规则，会被阻止。
+- 调用 `SeatArranger.checkRules`
+- 若交换后违反当前规则，则拒绝交换
 
-是否允许破坏规则：
+### 是否允许破坏规则
 
-- 当前不允许。规则未满足时只提示，不提交换座。
+- 默认不允许
 
-撤销能力：
+### 是否支持撤销
 
-- 当前支持撤销最近一次成功换座。
-- 不支持多步撤销栈；重新自动排座或重新导入会清空撤销快照。
+- 支持撤销最近一次换座
+- 不支持多步撤销栈
 
 ## 10. 项目结构说明
 
-```text
-lib/
-  main.dart
-  models/
-    student_models.dart
-  services/
-    excel_import_service.dart
-    seat_export_service.dart
-  algorithm/
-    seat_arranger.dart
-    core/
-      arrange_models.dart
-      constraint_models.dart
-      seat_utils.dart
-      student_score_utils.dart
-    grouping/
-      grouping_mode.dart
-      no_grouping_mode.dart
-      user_defined_grouping_mode.dart
-    pairing/
-      pairing_strategy.dart
-      leader_helper_strategy.dart
-      subject_complement_strategy.dart
-    constraints/
-      constraint_optimizer.dart
-  screens/
-    home_page.dart
-    widgets/
-      add_constraint_dialog.dart
-      arrange_config_dialog.dart
-      classroom_layout_dialog.dart
-      fixed_seat_dialog.dart
-      group_editor_dialog.dart
-      seat_grid_widgets.dart
-      student_list_dialog.dart
-test/
-  seat_arranger_test.dart
-  widget_test.dart
-  grades.xlsx
-```
+### `models`
 
-各层职责：
+- [student_models.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/models/student_models.dart)
+- 职责：定义学生、座位、排座结果基础模型
 
-- `models`：基础业务实体，包含学生、成绩、座位、教室布局和座位分配。
-- `services`：外部 IO 服务。当前包含 Excel 导入、图片导出和 CSV 导出。
-- `algorithm/core`：算法共享模型和工具函数，包括排座配置、约束模型、座位关系和总分计算。
-- `algorithm/grouping`：把可用座位划分为算法可处理的座位组。
-- `algorithm/pairing`：根据学生画像和策略生成初始座位分配。
-- `algorithm/constraints`：对初始分配做固定座位、组间均衡、名次差和特殊规则优化。
-- `screens`：页面状态、业务流程编排和用户交互。
-- `screens/widgets`：从首页拆出的弹窗、座位图和诊断展示组件。
-- `test`：算法单元测试和基础 Widget 渲染测试。
+### `services`
 
-当前依赖方向：
+- [excel_import_service.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/services/excel_import_service.dart)
+- [seat_export_service.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/services/seat_export_service.dart)
+- 职责：处理 Excel 导入、图片导出、CSV 导出
 
-- UI 层依赖 `models`、`services`、`algorithm`。
-- `services` 依赖 `models` 和平台/插件能力。
-- `algorithm` 依赖 `models`，不依赖 UI。
-- `models` 不依赖其他业务层。
+### `algorithm`
+
+- [seat_arranger.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/seat_arranger.dart)
+- [constraint_optimizer.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/constraints/constraint_optimizer.dart)
+- [student_score_utils.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/core/student_score_utils.dart)
+- [seat_utils.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/core/seat_utils.dart)
+- `grouping/`：座位分组模式
+- `pairing/`：学生搭配策略
+- `core/`：算法公共模型与工具
+
+职责：
+
+- `core`：共享模型和工具函数
+- `grouping`：决定座位如何分组
+- `pairing`：决定学生如何配对
+- `constraints`：负责排座后的局部优化
+- `seat_arranger.dart`：总调度入口
+
+### `screens`
+
+- [home_page.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/screens/home_page.dart)
+- 职责：页面状态管理、业务编排、弹窗调度、结果展示
+
+### `widgets`
+
+- `screens/widgets/` 下各弹窗和展示组件
+- 职责：拆分首页 UI，降低单文件视图复杂度
+
+### `test`
+
+- [seat_arranger_test.dart](/e:/Programs/pythonCode/Android/seat_planner/test/seat_arranger_test.dart)
+- [excel_import_service_test.dart](/e:/Programs/pythonCode/Android/seat_planner/test/excel_import_service_test.dart)
+- [seat_export_service_test.dart](/e:/Programs/pythonCode/Android/seat_planner/test/seat_export_service_test.dart)
+- [widget_test.dart](/e:/Programs/pythonCode/Android/seat_planner/test/widget_test.dart)
+
+职责：
+
+- 算法正确性
+- 导入逻辑
+- 导出逻辑
+- 基础 widget 渲染
 
 ## 11. 已有测试说明
 
-### `test/seat_arranger_test.dart`
+### 当前测试
 
-覆盖范围：
+- `seat_arranger_test.dart`
+  - 固定座位
+  - 特殊约束
+  - 总分计算口径
+  - 排座前校验
+  - 同桌名次差
+- `excel_import_service_test.dart`
+  - 总分导入
+  - 学科求和补排名
+  - 显式排名解析
+  - 缺少姓名列异常
+- `seat_export_service_test.dart`
+  - CSV 生成
+  - 不可用座位留空
+  - CSV 转义
+- `widget_test.dart`
+  - 应用基本渲染
 
-- `studentTotalScore` 优先总分、学科求和、排名兜底。
-- 固定座位锁定。
-- 同一学生重复固定座位时避免重复分配。
-- 优生带帮扶策略下的名次差偏好。
-- 同桌名次差阈值。
-- 同桌和前后排约束区分。
-- 不能相邻规则。
-- 不可满足固定关系约束时返回诊断。
-- `ArrangeResult` 的分组、同桌对和 `studentToSeat`。
-- 自定义分组。
-- 学科优势互补策略。
-- 真实形状座位布局下的单人固定座位与名次差。
+### 当前覆盖范围
 
-### `test/widget_test.dart`
-
-覆盖范围：
-
-- `SeatPlannerApp` 能渲染首页。
-- 首页关键操作文案存在：`智能排座助手`、`导入 Excel`、`自动排座`。
+- 核心算法有一定覆盖
+- Excel 导入已有关键路径覆盖
+- CSV 导出已有纯逻辑覆盖
 
 ### 测试不足
 
-- Excel 导入服务缺少针对不同表头、空行、非法成绩、排名解析的单元测试。
-- 导出服务依赖平台插件，缺少可替换接口和 mock 测试。
-- 首页状态流仍主要集中在 `home_page.dart`，Widget 交互测试覆盖不足。
-- 约束冲突场景还可以增加更多组合测试，例如同一学生多个互斥规则、固定座位与自定义分组冲突。
-- 手动换座撤销、导出前确认、布局缩小后的分组过滤等 UI 流程还缺少自动化测试。
+- 首页复杂交互覆盖仍然有限
+- 图片导出依赖平台能力，自动化覆盖不足
+- 复杂约束组合场景仍可继续补测试
 
 ## 12. 已知限制 / 待优化点
 
-### 业务漏洞风险
+### 业务层面
 
-- 固定座位映射使用裸字符串 `row-col`，缺少强类型封装，调用方构造错误时只能在算法中被跳过。
-- `Student.scores` 仍混合保存学科成绩和 `总分`，短期通过 `studentTotalScore` 规避重复计分；长期建议模型层拆分 `totalScore` 和 `subjectScores`。
-- 约束冲突目前主要靠排座后诊断，没有完整的排座前冲突检测。例如同一对学生同时设置“必须同桌”和“避免同桌”。
-- 导入生成的学生 id 为 `姓名_行号`，同一文件内可用，但跨文件、跨版本持久化能力有限。
+- `home_page.dart` 仍承担较多业务编排职责
+- 固定座位当前仍以 `Map<String, String>` 形式参与首页状态管理
+- 自定义分组、固定座位、特殊约束之间的组合仍然复杂
 
-### 算法不足
+### 算法层面
 
-- 当前算法是启发式和局部交换，不保证全局最优。
-- 特殊规则优化有固定迭代上限，复杂冲突下可能只能部分满足。
-- 名次差阈值只针对同桌关系计算，不覆盖前后排或小组内部全部关系。
-- 学科优势识别主要依赖语文、数学、外语别名，其他学科没有进入互补画像。
-- 分组均衡以平均成绩差为核心，尚未考虑性别、身高、视力、纪律等真实排座维度。
+- 当前算法是启发式，不保证全局最优
+- 复杂规则冲突时，只能尽量满足并给出诊断
+- 学科互补策略主要围绕常见主科，扩展性有限
 
-### 测试不足
+### 测试层面
 
-- 缺少服务层测试，尤其是 Excel 导入和 CSV 输出格式。
-- 缺少黄金截图或 Widget 交互测试，无法自动验证座位图标记、规则提示和弹窗流程。
-- 缺少压力测试，例如 50 人以上、非规则座位、固定座位很多、约束很多的性能和稳定性。
+- Widget 交互测试不足
+- 多步手动换座和复杂导出提示尚缺专门测试
+- 复杂约束冲突组合的用例仍可增加
 
-### 结构问题
+### 结构层面
 
-- `home_page.dart` 仍承担页面状态、流程编排、部分诊断格式化和 UI 构建职责，后续可继续拆出 ViewModel/Controller。
-- 规则诊断的领域信息和 UI 文案仍有耦合，后续可以让算法层返回更结构化的诊断码，UI 层只负责翻译展示。
-- 导入、导出服务直接依赖平台插件，测试替身不够方便，后续可抽象文件选择、保存和相册写入接口。
+- 首页仍有进一步拆分空间
+- 部分状态切换逻辑存在继续抽象的空间
+- 固定座位强类型模型已经准备好，但页面层还未完全接入
 
-## 开发与验证
+## 开发说明
 
-安装依赖：
+### 常用命令
 
 ```bash
 flutter pub get
-```
-
-运行应用：
-
-```bash
+dart analyze
+flutter test
 flutter run
 ```
 
-运行静态检查：
+### 建议修改顺序
 
-```bash
-dart analyze
-```
+1. 先补测试，再动排座规则
+2. 优先抽提状态 helper，再考虑更大重构
+3. 涉及算法行为变化时，必须同步补 `seat_arranger_test.dart`
 
-运行测试：
+### 代码阅读入口
 
-```bash
-flutter test
-```
+推荐从下面几处开始：
+
+1. [home_page.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/screens/home_page.dart)
+2. [seat_arranger.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/seat_arranger.dart)
+3. [constraint_optimizer.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/algorithm/constraints/constraint_optimizer.dart)
+4. [excel_import_service.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/services/excel_import_service.dart)
+5. [student_models.dart](/e:/Programs/pythonCode/Android/seat_planner/lib/models/student_models.dart)
+

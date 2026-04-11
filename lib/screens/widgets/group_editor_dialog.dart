@@ -46,143 +46,142 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.72,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 112),
-                child: SingleChildScrollView(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (var index = 0; index < groupIds.length; index++)
-                        ChoiceChip(
-                          label: Text('第 ${index + 1} 组'),
-                          selected: activeGroupId == groupIds[index],
-                          selectedColor: _groupColor(groupIds[index]),
-                          onSelected: (_) => setState(
-                            () => activeGroupId = groupIds[index],
-                          ),
-                        ),
-                      ActionChip(
-                        avatar: const Icon(Icons.add, size: 18),
-                        label: const Text('新增组'),
-                        onPressed: () => setState(() {
-                          final id = _nextGroupId();
-                          groupIds.add(id);
-                          activeGroupId = id;
-                        }),
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.auto_awesome, size: 18),
-                        label: const Text('按双人桌生成 4 人组'),
-                        onPressed: () => setState(() {
-                          _replaceGroups(_buildFourSeatGroupsFromLayout());
-                        }),
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.delete_outline, size: 18),
-                        label: const Text('删除当前组'),
-                        onPressed: groupIds.length <= 1
-                            ? null
-                            : () => setState(() {
-                                  final removedId = activeGroupId;
-                                  groupIds.remove(removedId);
-                                  seatToGroup.removeWhere(
-                                      (_, value) => value == removedId);
-                                  activeGroupId = groupIds.first;
-                                }),
-                      ),
-                    ],
-                  ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 18),
+                      label: const Text('新增组'),
+                      onPressed: () => setState(() {
+                        final id = _nextGroupId();
+                        groupIds.add(id);
+                        activeGroupId = id;
+                      }),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.auto_awesome, size: 18),
+                      label: const Text('按双人桌生成4人组'),
+                      onPressed: () => setState(() {
+                        _replaceGroups(_buildFourSeatGroupsFromLayout());
+                      }),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('删除当前组'),
+                      onPressed: groupIds.length <= 1
+                          ? null
+                          : () => setState(() {
+                                final removedId = activeGroupId;
+                                groupIds.remove(removedId);
+                                seatToGroup.removeWhere(
+                                  (_, value) => value == removedId,
+                                );
+                                activeGroupId = groupIds.first;
+                              }),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                '点击座位可加入当前组，再次点击可移出；自动生成会识别连续双人桌，每两排合成一个 4 人组，不完整双人桌和单独座位不会强行入组。',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      for (var row = 0; row < widget.layout.rows; row++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            children: [
-                              for (var col = 0; col < widget.layout.cols; col++)
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                    ),
-                                    child: Builder(
-                                      builder: (context) {
-                                        final key = seatKey(
-                                          SeatPosition(row: row, col: col),
-                                        );
-                                        final disabled =
-                                            _isSeatDisabled(row, col);
-                                        final groupId = seatToGroup[key];
-                                        final label = groupId == null
-                                            ? ''
-                                            : '第 ${groupIds.indexOf(groupId) + 1} 组';
-                                        return InkWell(
-                                          onTap: disabled
-                                              ? null
-                                              : () => setState(() {
-                                                    if (groupId ==
-                                                        activeGroupId) {
-                                                      seatToGroup.remove(key);
-                                                    } else {
-                                                      seatToGroup[key] =
-                                                          activeGroupId;
-                                                    }
-                                                  }),
-                                          child: Container(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 48,
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var index = 0; index < groupIds.length; index++)
+                      ChoiceChip(
+                        label: Text('第${index + 1} 组'),
+                        selected: activeGroupId == groupIds[index],
+                        selectedColor: _groupColor(groupIds[index]),
+                        onSelected: (_) => setState(
+                          () => activeGroupId = groupIds[index],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  '点击座位可将其加入当前组；再次点击可取消。建议每组 4 个座位，并尽量由相邻双人桌组成。',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 12),
+                Column(
+                  children: [
+                    for (var row = 0; row < widget.layout.rows; row++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            for (var col = 0; col < widget.layout.cols; col++)
+                              Expanded(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  child: Builder(
+                                    builder: (context) {
+                                      final key = seatKey(
+                                        SeatPosition(row: row, col: col),
+                                      );
+                                      final disabled =
+                                          _isSeatDisabled(row, col);
+                                      final groupId = seatToGroup[key];
+                                      final label = groupId == null
+                                          ? ''
+                                          : '第${groupIds.indexOf(groupId) + 1} 组';
+                                      return InkWell(
+                                        onTap: disabled
+                                            ? null
+                                            : () => setState(() {
+                                                  if (groupId ==
+                                                      activeGroupId) {
+                                                    seatToGroup.remove(key);
+                                                  } else {
+                                                    seatToGroup[key] =
+                                                        activeGroupId;
+                                                  }
+                                                }),
+                                        child: Container(
+                                          constraints: const BoxConstraints(
+                                              minHeight: 48),
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: disabled
+                                                ? const Color(0xFFE0E0E0)
+                                                : groupId == null
+                                                    ? const Color(0xFFFFF8E1)
+                                                    : _groupColor(groupId),
+                                            border: Border.all(
+                                              color: activeGroupId == groupId
+                                                  ? Colors.black54
+                                                  : Colors.black12,
                                             ),
-                                            alignment: Alignment.center,
-                                            decoration: BoxDecoration(
-                                              color: disabled
-                                                  ? const Color(0xFFE0E0E0)
-                                                  : groupId == null
-                                                      ? const Color(0xFFFFF8E1)
-                                                      : _groupColor(groupId),
-                                              border: Border.all(
-                                                color: activeGroupId == groupId
-                                                    ? Colors.black54
-                                                    : Colors.black12,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              label,
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            label,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                                        );
-                                      },
-                                    ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
-                            ],
-                          ),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -269,12 +268,9 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
     for (var col = 0; col < widget.layout.cols - 1; col++) {
       final hasAnyDesk = List.generate(widget.layout.rows, (row) => row).any(
         (row) =>
-            !disabledKeys.contains(
-              seatKey(SeatPosition(row: row, col: col)),
-            ) &&
-            !disabledKeys.contains(
-              seatKey(SeatPosition(row: row, col: col + 1)),
-            ),
+            !disabledKeys.contains(seatKey(SeatPosition(row: row, col: col))) &&
+            !disabledKeys
+                .contains(seatKey(SeatPosition(row: row, col: col + 1))),
       );
       if (!hasAnyDesk) {
         continue;
@@ -289,9 +285,8 @@ class _GroupEditorDialogState extends State<GroupEditorDialog> {
       final deskRows = <int>[];
       for (var row = 0; row < widget.layout.rows; row++) {
         final hasFullDesk = pair.every(
-          (col) => !disabledKeys.contains(
-            seatKey(SeatPosition(row: row, col: col)),
-          ),
+          (col) =>
+              !disabledKeys.contains(seatKey(SeatPosition(row: row, col: col))),
         );
         if (hasFullDesk) {
           deskRows.add(row);
