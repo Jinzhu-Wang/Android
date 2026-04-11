@@ -62,3 +62,75 @@ class ClassroomLayout {
   final int cols;
   final List<SeatPosition> disabledSeats;
 }
+
+class FixedSeatAssignment {
+  const FixedSeatAssignment({
+    required this.seat,
+    required this.studentId,
+  });
+
+  final SeatPosition seat;
+  final String studentId;
+}
+
+class FixedSeatAssignments {
+  FixedSeatAssignments([Map<String, String>? initialSeatKeyMap])
+      : _bySeatKey = initialSeatKeyMap == null
+            ? <String, String>{}
+            : Map<String, String>.from(initialSeatKeyMap);
+
+  final Map<String, String> _bySeatKey;
+
+  int get length => _bySeatKey.length;
+
+  Iterable<String> get seatKeys => _bySeatKey.keys;
+
+  Iterable<MapEntry<String, String>> get seatKeyEntries => _bySeatKey.entries;
+
+  Iterable<FixedSeatAssignment> get assignments sync* {
+    for (final entry in _bySeatKey.entries) {
+      final parts = entry.key.split('-');
+      if (parts.length != 2) continue;
+      final row = int.tryParse(parts[0]);
+      final col = int.tryParse(parts[1]);
+      if (row == null || col == null) continue;
+      yield FixedSeatAssignment(
+        seat: SeatPosition(row: row, col: col),
+        studentId: entry.value,
+      );
+    }
+  }
+
+  bool containsSeat(SeatPosition seat) =>
+      _bySeatKey.containsKey(_seatKey(seat));
+
+  String? studentIdAt(SeatPosition seat) => _bySeatKey[_seatKey(seat)];
+
+  void assign(SeatPosition seat, String studentId) {
+    _bySeatKey[_seatKey(seat)] = studentId;
+  }
+
+  void removeSeat(SeatPosition seat) {
+    _bySeatKey.remove(_seatKey(seat));
+  }
+
+  void removeStudent(String studentId) {
+    _bySeatKey.removeWhere((_, value) => value == studentId);
+  }
+
+  void clear() {
+    _bySeatKey.clear();
+  }
+
+  Map<String, String> toSeatKeyMap() => Map<String, String>.from(_bySeatKey);
+
+  FixedSeatAssignments copy() => FixedSeatAssignments(_bySeatKey);
+
+  void replaceWith(FixedSeatAssignments other) {
+    _bySeatKey
+      ..clear()
+      ..addAll(other._bySeatKey);
+  }
+
+  static String _seatKey(SeatPosition seat) => '${seat.row}-${seat.col}';
+}
